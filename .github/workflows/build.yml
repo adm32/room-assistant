@@ -98,6 +98,8 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: app
-      - run: gh release create "$GITHUB_REF_NAME" *.apk --repo "$GITHUB_REPOSITORY" --generate-notes
+      - run: |
+          if [[ "$GITHUB_REF_NAME" == v0.* ]]; then PRERELEASE=true; else PRERELEASE=false; fi
+          gh release create "$GITHUB_REF_NAME" *.apk --repo "$GITHUB_REPOSITORY" --generate-notes --prerelease=$PRERELEASE
         env:
           GH_TOKEN: ${{ github.token }}

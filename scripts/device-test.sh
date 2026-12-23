@@ -46,10 +46,13 @@ check() { # Waits until the app answers like Home Assistant expects, and is allo
   grep -q 'isForeground=true' "$OUT/services-$name.txt"
   adb logcat -b crash -d > "$OUT/crashes-$name.txt"
   if grep -q "$APP" "$OUT/crashes-$name.txt"; then echo "The app crashed" && return 1; fi
+  adb logcat -d > "$OUT/logcat-$name.txt"
+  if grep -q "ANR in $APP" "$OUT/logcat-$name.txt"; then echo "The app froze" && return 1; fi
   echo "OK: $name"
 }
 
 adb root > /dev/null && sleep 3 && adb wait-for-device
+adb shell settings put global hide_error_dialogs 1 # Other apps on slow emulators freeze at times
 adb install -r "$APK"
 for permission in RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_CONNECT; do
   adb shell pm grant "$APP" "android.permission.$permission"
