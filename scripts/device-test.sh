@@ -65,15 +65,17 @@ adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
 tap 'text="Settings"|content-desc="Settings"'
 tap 'checkable="true"' # Autostart is the first switch
 adb exec-out screencap -p > "$OUT/settings.png"
-tap 'text="LED strip"'
+tap 'text="LED strips"'
 sleep 2
 adb exec-out screencap -p > "$OUT/led.png"
 adb shell cat "$DATA/voice_satellite_settings.json" | tee "$OUT/settings.json" && echo
 grep -qE '"autoStart": ?true' "$OUT/settings.json"
 
-echo "== Use an LED strip that isn't there"
+echo "== Use two LED strips that aren't there"
 adb shell am force-stop "$APP"
-adb shell "echo '{\"deviceName\":\"ELK-BLEDOM\",\"address\":\"BE:58:00:00:00:01\"}' > $DATA/led_settings.json &&
+LEDS=$(python3 -c 'import json; print(json.dumps({"strips": [
+  {"number": n, "deviceName": "ELK-BLEDOM", "address": f"BE:58:00:00:00:0{n}"} for n in (1, 2)]}))')
+adb shell "echo '$LEDS' > $DATA/led_settings.json &&
   chown \$(stat -c %u:%g $DATA) $DATA/led_settings.json && restorecon $DATA/led_settings.json"
 adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
 check start

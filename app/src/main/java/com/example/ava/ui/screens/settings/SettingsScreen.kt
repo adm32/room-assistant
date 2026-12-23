@@ -67,7 +67,7 @@ fun SettingsScreen(
         item {
             SettingItem(
                 modifier = Modifier.clickable { navController.navigate(Leds) },
-                name = stringResource(R.string.label_led_strip),
+                name = stringResource(R.string.label_led_strips),
                 description = stringResource(R.string.description_led_strip),
             )
         }

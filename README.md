@@ -4,7 +4,7 @@ Turns an old Android phone into an always-on voice assistant for one room, conne
 [Home Assistant](https://www.home-assistant.io). It is a modified version of
 [Ava](https://github.com/brownard/Ava) and adds:
 
-- **LED strips:** controls a cheap Bluetooth LED strip near the phone and shows it in Home Assistant
+- **LED strips:** controls cheap Bluetooth LED strips near the phone and shows them in Home Assistant
   as a light with on/off, colour and brightness. No separate Bluetooth bridge is needed.
 - **Restarting by itself** after a reboot, or if Android stops the app.
 
@@ -29,12 +29,13 @@ Needs Android 8 or newer.
    the voice assistant setup. If it doesn't show up, add the **ESPHome** integration with the phone's
    IP address and port 6053.
 
-## LED strip
+## LED strips
 
-1. Turn on the strip, and close its own app on all phones. It accepts one connection at a time.
-2. In the app, open **Settings > LED strip** and tap your strip. It should turn red, green, blue and
-   white.
-3. Press **Stop** and **Start** on the home screen. The light then shows up in Home Assistant.
+1. Turn on the strips, and close their own app on all phones. They accept one connection at a time.
+2. In the app, open **Settings > LED strips** and tap your strip. It should turn red, green, blue and
+   white. Repeat this for each strip.
+3. Press **Stop** and **Start** on the home screen. The lights then show up in Home Assistant as
+   LED Strip, LED Strip 2 and so on, and you can rename them there.
 
 Supported are strips with a Bluetooth name that starts with `ELK-BLE`, `ELK-BTC`, `ELK-BULB`,
 `ELK-LAMPL`, `MELK`, `LEDBLE`, `LED-`, `JACKYLED` or `XROCKER`. They usually come with the apps Lotus

@@ -1,4 +1,4 @@
-"""Connects to the app on localhost like Home Assistant does, and checks the LED strip light."""
+"""Connects to the app on localhost like Home Assistant does, and checks the lights of two LED strips."""
 
 import asyncio
 import time
@@ -27,16 +27,19 @@ async def main() -> None:
     info = await client.device_info()
     entities, _ = await client.list_entities_services()
     print(info.name, [entity.name for entity in entities])
-    light = next(entity for entity in entities if isinstance(entity, LightInfo))
+    lights = [entity for entity in entities if isinstance(entity, LightInfo)]
+    assert [light.name for light in lights] == ["LED Strip", "LED Strip 2"]
 
-    states = []
-    client.subscribe_states(lambda state: states.append(state) if state.key == light.key else None)
+    states = {}
+    client.subscribe_states(lambda state: states.update({state.key: state}))
     await asyncio.sleep(1)
-    client.light_command(light.key, state=True, brightness=0.5, rgb=(1.0, 0.0, 0.0), color_brightness=1.0)
+    first, second = (light.key for light in lights)
+    client.light_command(second, state=True, brightness=0.5, rgb=(1.0, 0.0, 0.0), color_brightness=1.0)
     await asyncio.sleep(1)
-    print("Light:", states[-1])
-    assert states[-1].state and states[-1].brightness == 0.5
-    assert (states[-1].red, states[-1].green, states[-1].blue) == (1.0, 0.0, 0.0)
+    print("Lights:", states[first], states[second])
+    assert not states[first].state
+    assert states[second].state and states[second].brightness == 0.5
+    assert (states[second].red, states[second].green, states[second].blue) == (1.0, 0.0, 0.0)
     await client.disconnect()
 
 

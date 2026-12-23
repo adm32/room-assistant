@@ -34,7 +34,7 @@ fun LedScreen(
     viewModel: LedViewModel = hiltViewModel()
 ) = BackNavigationScreen(
     navController = navController,
-    title = stringResource(R.string.label_led_strip),
+    title = stringResource(R.string.label_led_strips),
 ) { innerPadding ->
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle(LedSettings())
@@ -50,24 +50,25 @@ fun LedScreen(
     }
 
     SettingsList(innerPadding) {
-        if (settings.address.isNotEmpty()) {
-            item {
+        if (settings.strips.isNotEmpty()) {
+            items(settings.strips, key = { it.address }) { strip ->
                 SettingItem(
-                    name = settings.deviceName,
-                    description = stringResource(R.string.description_led_strip_selected),
+                    name = stringResource(R.string.label_led_strip_number, strip.number),
+                    description = describe(strip.deviceName, strip.address),
                     action = {
                         Row {
                             TextButton(
-                                onClick = { viewModel.test(settings) },
+                                onClick = { viewModel.test(strip) },
                                 enabled = isPermitted
                             ) { Text(stringResource(R.string.label_test)) }
-                            TextButton(onClick = { viewModel.remove() }) {
+                            TextButton(onClick = { viewModel.remove(strip) }) {
                                 Text(stringResource(R.string.label_remove))
                             }
                         }
                     }
                 )
             }
+            item { Text(stringResource(R.string.description_led_strips_selected)) }
             item { HorizontalDivider() }
         }
         if (!isPermitted) {
@@ -90,19 +91,24 @@ fun LedScreen(
                     }
                 )
             }
-            val (supported, unsupported) = devices.partition { it.isSupported }
-            items(supported, key = { it.address + it.name }) {
+            val (supported, unsupported) = devices
+                .filter { device -> settings.strips.none { it.address == device.address } }
+                .partition { it.isSupported }
+            items(supported, key = { it.address }) {
                 SettingItem(
-                    modifier = Modifier.clickable { viewModel.select(it) },
-                    name = it.name,
+                    modifier = Modifier.clickable { viewModel.add(it) },
+                    name = describe(it.name, it.address),
                     description = stringResource(R.string.description_led_supported)
                 )
             }
             if (unsupported.isNotEmpty()) {
                 item { HorizontalDivider() }
                 item { SectionTitle(stringResource(R.string.label_led_unsupported)) }
-                items(unsupported, key = { it.address + it.name }) { Text(it.name) }
+                items(unsupported, key = { it.address }) { Text(it.name) }
             }
         }
     }
 }
+
+/** The end of the address tells strips with the same name apart. */
+private fun describe(deviceName: String, address: String) = "$deviceName (${address.takeLast(5)})"

@@ -9,8 +9,8 @@ import com.example.ava.leds.BluetoothLedLink
 import com.example.ava.leds.LedModel
 import com.example.ava.leds.LedState
 import com.example.ava.leds.scanForBluetoothDevices
-import com.example.ava.settings.LedSettings
 import com.example.ava.settings.LedSettingsStore
+import com.example.ava.settings.LedStripSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
@@ -58,19 +58,19 @@ class LedViewModel @Inject constructor(
             .collect { _devices.value = it }
     }
 
-    fun select(device: BluetoothDeviceInfo) = replaceJob {
-        val settings = LedSettings(device.name, device.address)
-        ledSettingsStore.update { settings }
-        showTestColors(settings)
+    fun add(device: BluetoothDeviceInfo) = replaceJob {
+        ledSettingsStore.update { it.plus(device.name, device.address) }
+        showTestColors(ledSettingsStore.get().strips.first { it.address == device.address })
     }
 
-    fun test(settings: LedSettings) = replaceJob { showTestColors(settings) }
+    fun test(strip: LedStripSettings) = replaceJob { showTestColors(strip) }
 
-    fun remove() = viewModelScope.launch { ledSettingsStore.update { LedSettings() } }
+    fun remove(strip: LedStripSettings) =
+        viewModelScope.launch { ledSettingsStore.update { it.minus(strip.address) } }
 
-    private suspend fun showTestColors(settings: LedSettings) {
-        val model = LedModel.forName(settings.deviceName) ?: return
-        val link = BluetoothLedLink(context, settings.address, model)
+    private suspend fun showTestColors(strip: LedStripSettings) {
+        val model = LedModel.forName(strip.deviceName) ?: return
+        val link = BluetoothLedLink(context, strip.address, model)
         _status.value = R.string.led_status_testing
         _status.value = try {
             TEST_STATES.forEach {

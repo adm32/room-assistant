@@ -12,12 +12,31 @@ import javax.inject.Singleton
 
 private const val SETTINGS_FILE_NAME = "led_settings.json"
 
-/** The Bluetooth LED strip to control, both are empty if there is none. */
+/**
+ * A Bluetooth LED strip to control. [number] starts at 1 and tells the strips apart in Home
+ * Assistant, so it stays the same when other strips are removed.
+ */
+@Serializable
+data class LedStripSettings(
+    val number: Int,
+    val deviceName: String,
+    val address: String,
+)
+
+/** The Bluetooth LED strips to control. */
 @Serializable
 data class LedSettings(
-    val deviceName: String = "",
-    val address: String = "",
-)
+    val strips: List<LedStripSettings> = emptyList()
+) {
+    /** Adds a strip with the first free number, or returns the same settings if it's known. */
+    fun plus(deviceName: String, address: String): LedSettings {
+        if (strips.any { it.address == address }) return this
+        val number = generateSequence(1) { it + 1 }.first { n -> strips.none { it.number == n } }
+        return LedSettings((strips + LedStripSettings(number, deviceName, address)).sortedBy { it.number })
+    }
+
+    fun minus(address: String) = LedSettings(strips.filter { it.address != address })
+}
 
 private val DEFAULT = LedSettings()
 

@@ -23,6 +23,7 @@ import com.example.ava.leds.LedStrip
 import com.example.ava.server.ServerImpl
 import com.example.ava.settings.AudioProcessingSettingsStore
 import com.example.ava.settings.LedSettingsStore
+import com.example.ava.settings.LedStripSettings
 import com.example.ava.settings.MicrophoneSettingsStore
 import com.example.ava.settings.PlayerSettingsStore
 import com.example.ava.settings.VoiceSatelliteSettingsStore
@@ -66,7 +67,7 @@ class DeviceBuilder @Inject constructor(
                 voiceOutput = voiceOutput
             ),
             logger = TimberLogger(),
-            entities = listOfNotNull(
+            entities = listOf(
                 MediaPlayerEntity(
                     key = 0,
                     name = "Media Player",
@@ -94,28 +95,23 @@ class DeviceBuilder @Inject constructor(
                     name = "Repeat Timer Sound",
                     objectId = "repeat_timer_sound",
                     getState = playerSettingsStore.repeatTimerFinishedSound
-                ) { playerSettingsStore.repeatTimerFinishedSound.set(it) },
-                ledSettingsStore.toLightEntity(key = 4, coroutineContext)
-            )
+                ) { playerSettingsStore.repeatTimerFinishedSound.set(it) }
+            ) + ledSettingsStore.get().strips.mapNotNull { it.toLightEntity(coroutineContext) }
         )
     }
 
-    /** The configured LED strip, null if there is none. */
-    private suspend fun LedSettingsStore.toLightEntity(
-        key: Int,
-        coroutineContext: CoroutineContext
-    ): LightEntity? {
-        val settings = get()
-        val model = LedModel.forName(settings.deviceName) ?: return null
+    /** The light for an LED strip, null if it isn't supported. */
+    private fun LedStripSettings.toLightEntity(coroutineContext: CoroutineContext): LightEntity? {
+        val model = LedModel.forName(deviceName) ?: return null
         val strip = LedStrip(
             coroutineContext = coroutineContext,
             model = model,
-            link = BluetoothLedLink(context, settings.address, model)
+            link = BluetoothLedLink(context, address, model)
         )
         return LightEntity(
-            key = key,
-            name = "LED Strip",
-            objectId = "led_strip",
+            key = 3 + number, // After the entities above
+            name = if (number == 1) "LED Strip" else "LED Strip $number",
+            objectId = if (number == 1) "led_strip" else "led_strip_$number",
             state = strip.state,
             setState = { strip.set(it) },
             onClose = { strip.close() }
