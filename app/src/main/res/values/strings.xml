@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Ava</string>
+    <string name="app_name">Room Assistant</string>
     <string name="label_start_service">Start</string>
     <string name="label_stop_service">Stop</string>
     <string name="label_ok">OK</string>
@@ -14,6 +14,31 @@
     <string name="label_voice_satellite_port">Port</string>
     <string name="label_voice_satellite_autostart">Autostart service</string>
     <string name="description_voice_satellite_autostart">Whether to start the voice satellite service when the application starts</string>
+    <string name="label_allowed">Allowed</string>
+    <string name="label_tap_to_allow">Tap to allow</string>
+    <string name="label_allow_restart">Restart by itself</string>
+    <string name="description_allow_restart">Lets the app open after a reboot or if Android stops it. Android calls this \"display over other apps\". Autostart must be on too.</string>
+    <string name="label_battery_limits">No battery limits</string>
+    <string name="description_battery_limits">Stops Android from pausing the app to save power</string>
+    <string name="label_xiaomi_settings">Xiaomi settings</string>
+    <string name="description_xiaomi_settings">In the app info that opens, turn on Autostart. Under Other permissions, allow opening new windows while running in the background and showing on the Lock screen.</string>
+
+    <string name="label_led_strip">LED strip</string>
+    <string name="description_led_strip">Control a Bluetooth LED strip near this device from Home Assistant</string>
+    <string name="description_led_strip_selected">In use. Stop and start the service on the home screen to update Home Assistant.</string>
+    <string name="label_nearby_devices">Nearby devices</string>
+    <string name="label_led_unsupported">Not supported</string>
+    <string name="description_led_supported">Tap to use this LED strip and test it</string>
+    <string name="label_allow_bluetooth">Allow Bluetooth</string>
+    <string name="description_allow_bluetooth">Tap to allow finding nearby devices. If nothing happens, allow it in the app\'s system settings.</string>
+    <string name="label_scan">Scan</string>
+    <string name="label_test">Test</string>
+    <string name="label_remove">Remove</string>
+    <string name="led_status_scanning">Looking for LED strips. Turn on the strip and close its own app on all phones, it can only connect to one at a time.</string>
+    <string name="led_status_scan_failed">Couldn\'t scan. Turn on Bluetooth, on Android 11 and older also Location, then try again.</string>
+    <string name="led_status_testing">Testing, the strip should turn red, green, blue and white</string>
+    <string name="led_status_test_done">Test sent. If the strip didn\'t turn red, green, blue and white, it isn\'t supported yet.</string>
+    <string name="led_status_test_failed">Couldn\'t reach the strip. Close its own app on all phones and try again.</string>
     <string name="label_voice_satellite_first_wake_word">Wake word 1</string>
     <string name="label_voice_satellite_second_wake_word">Wake word 2</string>
     <string name="label_voice_satellite_wake_sound">Wake sound</string>

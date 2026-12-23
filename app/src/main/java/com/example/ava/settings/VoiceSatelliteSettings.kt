@@ -24,7 +24,7 @@ const val DEFAULT_MAC_ADDRESS = "00:00:00:00:00:00"
 
 @Serializable
 data class VoiceSatelliteSettings(
-    val name: String = "Android Voice Assistant",
+    val name: String = "Room Assistant",
     val serverPort: Int = DEFAULT_SERVER_PORT,
     val macAddress: String = DEFAULT_MAC_ADDRESS,
     val autoStart: Boolean = false,

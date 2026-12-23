@@ -6,6 +6,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.ava.ui.screens.home.HomeScreen
 import com.example.ava.ui.screens.settings.AudioProcessingScreen
+import com.example.ava.ui.screens.settings.LedScreen
 import com.example.ava.ui.screens.settings.SettingsScreen
 import kotlinx.serialization.Serializable
 
@@ -17,6 +18,9 @@ object Settings
 
 @Serializable
 object AudioProcessing
+
+@Serializable
+object Leds
 
 @Composable
 fun MainNavHost() {
@@ -30,6 +34,9 @@ fun MainNavHost() {
         }
         composable<AudioProcessing> {
             AudioProcessingScreen(navController)
+        }
+        composable<Leds> {
+            LedScreen(navController)
         }
     }
 }

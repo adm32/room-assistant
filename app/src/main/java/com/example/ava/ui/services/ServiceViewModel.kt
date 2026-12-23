@@ -70,13 +70,12 @@ class ServiceViewModel @Inject constructor(
         return serviceConnection
     }
 
-    fun autoStartServiceIfRequired() {
+    fun autoStartServiceIfRequired(force: Boolean = false) {
         if (created)
             return
         created = true
         viewModelScope.launch {
-            val autoStart = settings.autoStart.get()
-            if (autoStart)
+            if (force || settings.autoStart.get())
                 _satellite.dropWhile { it == null }.first()?.startVoiceSatellite()
         }
     }

@@ -11,13 +11,18 @@ import com.example.ava.esphome.android.logger.TimberLogger
 import com.example.ava.esphome.android.mediaplayer.media3MediaPlayer
 import com.example.ava.esphome.android.microphone.audioRecordMicrophoneFlow
 import com.example.ava.esphome.android.wakeword.MicroWakeWord
+import com.example.ava.esphome.entities.LightEntity
 import com.example.ava.esphome.entities.MediaPlayerEntity
 import com.example.ava.esphome.entities.SwitchEntity
 import com.example.ava.esphome.voiceassistant.VoiceAssistant
 import com.example.ava.esphome.voiceassistant.VoiceInputImpl
 import com.example.ava.esphome.voiceassistant.VoiceOutputImpl
+import com.example.ava.leds.BluetoothLedLink
+import com.example.ava.leds.LedModel
+import com.example.ava.leds.LedStrip
 import com.example.ava.server.ServerImpl
 import com.example.ava.settings.AudioProcessingSettingsStore
+import com.example.ava.settings.LedSettingsStore
 import com.example.ava.settings.MicrophoneSettingsStore
 import com.example.ava.settings.PlayerSettingsStore
 import com.example.ava.settings.VoiceSatelliteSettingsStore
@@ -34,7 +39,8 @@ class DeviceBuilder @Inject constructor(
     private val satelliteSettingsStore: VoiceSatelliteSettingsStore,
     private val microphoneSettingsStore: MicrophoneSettingsStore,
     private val audioProcessingSettingsStore: AudioProcessingSettingsStore,
-    private val playerSettingsStore: PlayerSettingsStore
+    private val playerSettingsStore: PlayerSettingsStore,
+    private val ledSettingsStore: LedSettingsStore
 ) {
     suspend fun buildVoiceSatellite(coroutineContext: CoroutineContext): EspHomeDevice {
         val satelliteSettings = satelliteSettingsStore.get()
@@ -60,7 +66,7 @@ class DeviceBuilder @Inject constructor(
                 voiceOutput = voiceOutput
             ),
             logger = TimberLogger(),
-            entities = listOf(
+            entities = listOfNotNull(
                 MediaPlayerEntity(
                     key = 0,
                     name = "Media Player",
@@ -88,8 +94,31 @@ class DeviceBuilder @Inject constructor(
                     name = "Repeat Timer Sound",
                     objectId = "repeat_timer_sound",
                     getState = playerSettingsStore.repeatTimerFinishedSound
-                ) { playerSettingsStore.repeatTimerFinishedSound.set(it) }
+                ) { playerSettingsStore.repeatTimerFinishedSound.set(it) },
+                ledSettingsStore.toLightEntity(key = 4, coroutineContext)
             )
+        )
+    }
+
+    /** The configured LED strip, null if there is none. */
+    private suspend fun LedSettingsStore.toLightEntity(
+        key: Int,
+        coroutineContext: CoroutineContext
+    ): LightEntity? {
+        val settings = get()
+        val model = LedModel.forName(settings.deviceName) ?: return null
+        val strip = LedStrip(
+            coroutineContext = coroutineContext,
+            model = model,
+            link = BluetoothLedLink(context, settings.address, model)
+        )
+        return LightEntity(
+            key = key,
+            name = "LED Strip",
+            objectId = "led_strip",
+            state = strip.state,
+            setState = { strip.set(it) },
+            onClose = { strip.close() }
         )
     }
 

@@ -3,6 +3,7 @@ package com.example.ava.services
 import android.app.NotificationManager
 import android.content.Intent
 import android.os.Binder
+import android.os.Build
 import android.os.IBinder
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
@@ -89,6 +90,14 @@ class VoiceSatelliteService() : LifecycleService() {
 
     @androidx.annotation.RequiresPermission(android.Manifest.permission.RECORD_AUDIO)
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Restarted by the system after it was killed
+            Timber.d("Restarting voice satellite")
+            openAppToStartSatellite()
+            stopSelf()
+            super.onStartCommand(intent, flags, startId)
+            return START_NOT_STICKY
+        }
         lifecycleScope.launch {
             // already started?
             if (_voiceSatellite.value == null) {

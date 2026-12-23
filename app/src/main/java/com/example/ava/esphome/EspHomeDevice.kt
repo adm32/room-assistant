@@ -203,5 +203,6 @@ class EspHomeDevice(
         scope.cancel()
         voiceAssistant.close()
         server.close()
+        entities.forEach { (it as? AutoCloseable)?.close() }
     }
 }

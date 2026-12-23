@@ -15,6 +15,7 @@ import com.example.ava.R
 import com.example.ava.settings.defaultTimerFinishedSound
 import com.example.ava.settings.defaultWakeSound
 import com.example.ava.ui.AudioProcessing
+import com.example.ava.ui.Leds
 import com.example.ava.ui.screens.BackNavigationScreen
 import com.example.ava.ui.screens.settings.components.DocumentSetting
 import com.example.ava.ui.screens.settings.components.DocumentTreeSetting
@@ -58,6 +59,16 @@ fun SettingsScreen(
                 value = satelliteState?.autoStart ?: false,
                 enabled = enabled,
                 onCheckedChange = { viewModel.saveAutoStart(it) }
+            )
+        }
+        item {
+            KeepRunningSettings()
+        }
+        item {
+            SettingItem(
+                modifier = Modifier.clickable { navController.navigate(Leds) },
+                name = stringResource(R.string.label_led_strip),
+                description = stringResource(R.string.description_led_strip),
             )
         }
         item {
