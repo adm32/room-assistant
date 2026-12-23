@@ -42,7 +42,8 @@ Lantern, duoCo Strip or similar. The app also lists the names of strips it doesn
 
 ## Development
 
-GitHub builds and tests every push. Pushing a tag like `v1.2.3` also publishes a release.
+GitHub builds and tests every push, including on an emulator that kills the app and reboots, see
+`scripts/device-test.sh`. Pushing a tag like `v1.2.3` also publishes a release.
 
 The original documentation is in [docs/AVA.md](docs/AVA.md). Our additions are mostly in `leds/`,
 `esphome/entities/LightEntity.kt` and `services/RestartHelper.kt`, all under

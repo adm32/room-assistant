@@ -19,6 +19,7 @@ import com.example.esphomeproto.api.PingRequest
 import com.example.esphomeproto.api.SubscribeHomeAssistantStatesRequest
 import com.example.esphomeproto.api.SubscribeLogsRequest
 import com.example.esphomeproto.api.SubscribeLogsResponse
+import com.example.esphomeproto.api.SubscribeStatesRequest
 import com.example.esphomeproto.api.SubscribeVoiceAssistantRequest
 import com.example.esphomeproto.api.VoiceAssistantAnnounceRequest
 import com.example.esphomeproto.api.VoiceAssistantConfigurationRequest
@@ -150,6 +151,7 @@ class EspHomeDevice(
 
             is SubscribeLogsRequest -> logger?.setLogLevel(message.level)
 
+            is SubscribeStatesRequest,
             is SubscribeHomeAssistantStatesRequest -> isSubscribedToEntityState.value = true
 
             is ListEntitiesRequest -> {
