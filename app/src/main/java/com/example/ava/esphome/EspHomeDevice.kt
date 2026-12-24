@@ -32,6 +32,7 @@ import com.example.esphomeproto.api.helloResponse
 import com.example.esphomeproto.api.listEntitiesDoneResponse
 import com.example.esphomeproto.api.pingResponse
 import com.google.protobuf.MessageLite
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -130,7 +131,14 @@ class EspHomeDevice(
 
     private suspend fun handleMessageInternal(message: MessageLite) {
         Timber.d("Received message: ${message.javaClass.simpleName} $message")
-        handleMessage(message)
+        try {
+            handleMessage(message)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // One failed command, for example for a lamp, shouldn't stop the whole assistant
+            Timber.e(e, "Error handling message: ${message.javaClass.simpleName}")
+        }
     }
 
     private suspend fun handleMessage(message: MessageLite) {
