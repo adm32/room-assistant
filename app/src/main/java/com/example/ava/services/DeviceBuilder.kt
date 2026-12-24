@@ -142,7 +142,9 @@ class DeviceBuilder @Inject constructor(
         availableStopWords = { get().availableStopWords(context) },
         activeWakeWords = activeWakeWords,
         activeStopWords = activeStopWords,
-        muted = muted
+        muted = muted,
+        // People wait for the wake sound before they speak, and it shouldn't be recorded
+        streamFromWakeWord = { !playerSettingsStore.enableWakeSound.get() }
     )
 
     private fun AudioProcessingSettingsStore.toMicrophone() = audioRecordMicrophoneFlow(

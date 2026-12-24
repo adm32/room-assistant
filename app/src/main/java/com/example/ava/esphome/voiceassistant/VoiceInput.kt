@@ -59,7 +59,8 @@ interface VoiceInput {
      * Starts listening to audio from the microphone for wake word detection and streaming.
      * If an active wake word or stop word is detected, emits [AudioResult.WakeDetected] or
      * [AudioResult.StopDetected] respectively. If [isStreaming] is true, [AudioResult.Audio] is
-     * also emitted with the raw audio data.
+     * also emitted with the raw audio data. If a wake word started the streaming, that begins with
+     * the audio since the wake word.
      */
     fun start(): Flow<AudioResult>
 }
@@ -72,6 +73,8 @@ class VoiceInputImpl(
     override val activeWakeWords: SettingState<List<String>>,
     override val activeStopWords: SettingState<List<String>>,
     override val muted: SettingState<Boolean>,
+    /** Whether to stream the audio since the wake word, which includes the wake sound if enabled. */
+    private val streamFromWakeWord: suspend () -> Boolean = { true },
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : VoiceInput {
     private data class InputConfig(
@@ -106,16 +109,24 @@ class VoiceInputImpl(
         if (muted) emptyFlow()
         else currentInput.flatMapLatest { (microphone, wakeWords, stopWords) ->
             channelFlow {
+                val wakeAudio = WakeAudio()
                 while (isActive) {
                     val audio = microphone.read()
-                    if (isStreaming) {
-                        send(AudioResult.Audio(ByteString.copyFrom(audio)))
-                        audio.rewind()
+                    val chunk = ByteString.copyFrom(audio)
+                    audio.rewind()
+                    val wasStreaming = isStreaming
+                    if (wasStreaming) {
+                        val missed = wakeAudio.take()
+                        if (!missed.isEmpty) send(AudioResult.Audio(missed))
+                        send(AudioResult.Audio(chunk))
+                    } else {
+                        wakeAudio.add(chunk)
                     }
                     // Always run audio through the models, even if not currently streaming, to keep
                     // their internal state up to date
                     wakeWord.detect(audio).forEach {
                         wakeWords[it]?.let { detected ->
+                            if (!wasStreaming && streamFromWakeWord()) wakeAudio.onDetected()
                             send(AudioResult.WakeDetected(detected.wakeWord.wake_word))
                         } ?: stopWords[it]?.let {
                             send(AudioResult.StopDetected())

@@ -14,9 +14,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -32,6 +35,7 @@ class VoiceInputTest {
         activeWakeWords: List<String> = availableWakeWords.map { it.id },
         activeStopWords: List<String> = availableStopWords.map { it.id },
         muted: SettingState<Boolean> = stubSettingState(false),
+        streamFromWakeWord: Boolean = true,
         dispatcher: CoroutineDispatcher = Dispatchers.IO
     ) = VoiceInputImpl(
         microphone = flowOf(microphone),
@@ -41,6 +45,7 @@ class VoiceInputTest {
         activeWakeWords = stubSettingState(activeWakeWords),
         activeStopWords = stubSettingState(activeStopWords),
         muted = muted,
+        streamFromWakeWord = { streamFromWakeWord },
         dispatcher = dispatcher
     )
 
@@ -143,6 +148,43 @@ class VoiceInputTest {
             (result as AudioResult.WakeDetected).wakeWord,
             wakeWords[0].wakeWord.wake_word
         )
+    }
+
+    /** Detects a wake word in the 3rd chunk, starts streaming at the 6th and collects 8 chunks. */
+    private suspend fun streamedChunks(streamFromWakeWord: Boolean): List<Byte> {
+        val wakeWord = stubWakeWordWithId(id = "wake", wakeWord = "wake")
+        var chunk = 0
+        lateinit var voiceInput: VoiceInputImpl
+        voiceInput = createVoiceInput(
+            microphone = object : StubMicrophone() {
+                override fun read(): ByteBuffer {
+                    if (++chunk == 6) voiceInput.isStreaming = true
+                    return ByteBuffer.wrap(ByteArray(1280) { chunk.toByte() })
+                }
+            },
+            wakeWord = object : StubWakeWord() {
+                override fun detect(audio: ByteBuffer) =
+                    if (audio.get(0).toInt() == 3) listOf("wake") else emptyList()
+            },
+            availableWakeWords = listOf(wakeWord),
+            streamFromWakeWord = streamFromWakeWord
+        )
+        val streamed = mutableListOf<Byte>()
+        voiceInput.start().filterIsInstance<AudioResult.Audio>().takeWhile {
+            streamed += it.audio.toByteArray().toList()
+            streamed.last() < 8
+        }.collect()
+        return streamed.distinct()
+    }
+
+    @Test
+    fun should_stream_audio_since_wake_word() = runTest {
+        assertEquals(listOf<Byte>(1, 2, 3, 4, 5, 6, 7, 8), streamedChunks(streamFromWakeWord = true))
+    }
+
+    @Test
+    fun should_only_stream_new_audio_after_wake_sound() = runTest {
+        assertEquals(listOf<Byte>(6, 7, 8), streamedChunks(streamFromWakeWord = false))
     }
 
     @Test
