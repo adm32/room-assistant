@@ -3,13 +3,19 @@ package com.example.ava
 import com.example.ava.server.ClientConnection
 import com.example.ava.server.ServerImpl
 import com.example.esphomeproto.api.HelloRequest
+import com.example.esphomeproto.api.pingRequest
+import com.example.esphomeproto.api.voiceAssistantAudio
+import com.google.protobuf.ByteString
+import com.google.protobuf.CodedInputStream
 import com.google.protobuf.MessageLite
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -88,6 +94,31 @@ class ServerTest {
                 socket.send(PONG)
             }
             assertTrue(server.isConnected.first())
+        }
+    }
+
+    @Test
+    fun should_finish_a_message_that_was_cancelled_halfway() = withServer { server ->
+        connect().use { socket ->
+            server.isConnected.first { it }
+            // More than the network takes at once, so that it waits for the client
+            val large = voiceAssistantAudio { data = ByteString.copyFrom(ByteArray(32 * 1024 * 1024)) }
+            coroutineScope {
+                val sending = launch { server.sendMessage(large) }
+                delay(500)
+                assertTrue(sending.isActive)
+                sending.cancel()
+                launch { server.sendMessage(pingRequest { }) }
+                withContext(Dispatchers.IO) {
+                    val input = CodedInputStream.newInstance(socket.getInputStream())
+                    assertEquals(0, input.readRawByte())
+                    val size = input.readRawVarint32()
+                    assertEquals(large.serializedSize, size)
+                    input.readRawVarint32()
+                    input.skipRawBytes(size)
+                    assertEquals(listOf<Byte>(0, 0, PING), List(3) { input.readRawByte() })
+                }
+            }
         }
     }
 

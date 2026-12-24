@@ -1,8 +1,9 @@
 package com.example.ava.server
 
 import com.example.esphomeproto.AsynchronousCodedChannel
-import com.google.protobuf.MessageLite
 import com.example.esphomeproto.api.pingRequest
+import com.google.protobuf.MessageLite
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.IOException
 import java.nio.channels.AsynchronousSocketChannel
@@ -64,7 +66,9 @@ class ClientConnection(
         // Multiple send requests are not allowed at the same time so hold the lock until the send is complete
         sendMutex.withLock {
             try {
-                channel.writeMessage(message)
+                // Half a message would make everything after it unreadable for the client, so finish it
+                // even if this was cancelled. Closing the connection still ends it.
+                withContext(NonCancellable) { channel.writeMessage(message) }
             } catch (e: IOException) {
                 // Exception is expected if client was manually closed
                 if (!isClosed.get())
