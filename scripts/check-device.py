@@ -23,6 +23,10 @@ async def connect() -> APIClient:
             await asyncio.sleep(3)
 
 
+async def ignore(*_) -> None:
+    pass
+
+
 async def main() -> None:
     client = await connect()
     info = await client.device_info()
@@ -45,6 +49,7 @@ async def main() -> None:
     assert (states[second].red, states[second].green, states[second].blue) == (1.0, 0.0, 0.0)
 
     # Switching to "Gemini" makes the app load the model that was trained for it
+    client.subscribe_voice_assistant(handle_start=ignore, handle_stop=ignore)  # The app only answers after this
     voice = await client.get_voice_assistant_configuration(10)
     print("Wake words:", [word.wake_word for word in voice.available_wake_words], voice.active_wake_words)
     assert "gemini" in [word.id for word in voice.available_wake_words]
