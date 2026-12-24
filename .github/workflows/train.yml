@@ -9,9 +9,9 @@ jobs:
       matrix:
         include:
           - {name: all, scale: "0.04", steps: 200, kind: smoke, filters: 64, first: 32}
-          - {name: all, scale: "1", steps: 14000, kind: full, filters: 64, first: 32}
-          - {name: soft, scale: "1", steps: 14000, kind: full, filters: 64, first: 32}
           - {name: all, scale: "1", steps: 14000, kind: large, filters: 112, first: 48}
+          - {name: all, scale: "1", steps: 14000, kind: strict, strict: 60, filters: 112, first: 48}
+          - {name: soft, scale: "1", steps: 14000, kind: strict, strict: 60, filters: 112, first: 48}
     name: ${{ matrix.name }} (${{ matrix.kind }})
     defaults: {run: {shell: bash}}
     steps:
@@ -43,7 +43,7 @@ jobs:
           rm -rf raw; ls rirs | wc -l; time train/bin/python features.py 2>&1 | grep -v Warning; df -h / | tail -1
       - name: Train
         run: |
-          train/bin/python config.py ${{ matrix.steps }}
+          train/bin/python config.py ${{ matrix.steps }} ${{ matrix.strict || 20 }}
           time train/bin/python -m microwakeword.model_train_eval --training_config=training.yaml --train 1 --restore_checkpoint 1 --test_tf_nonstreaming 0 --test_tflite_nonstreaming 0 --test_tflite_nonstreaming_quantized 0 --test_tflite_streaming 0 --test_tflite_streaming_quantized 1 --use_weights best_weights \
             mixednet --pointwise_filters "${{ matrix.filters }},${{ matrix.filters }},${{ matrix.filters }},${{ matrix.filters }}" --repeat_in_block "1, 1, 1, 1" --mixconv_kernel_sizes "[5], [7,11], [9,15], [23]" --residual_connection "0,0,0,0" --first_conv_filters ${{ matrix.first }} --first_conv_kernel_size 5 --stride 3 > train.log 2>&1 || { tail -40 train.log; exit 1; }
           grep -E "Validation|recall|Step" train.log | tail -30 | cut -c1-300; ls -la trained/tflite_stream_state_internal_quant

@@ -33,8 +33,9 @@ def job(out, texts, model, count, phonemes=False, **scales):
     jobs.append((out, cmd))
 G = PSG / "models"; V = Path("voices"); hu = [V / "hu_HU-berta-medium.onnx", V / "hu_HU-anna-medium.onnx"]; test_hu = V / "hu_HU-imre-medium.onnx"
 lib, de, nl = (G / f"{m}.pt" for m in ("en_US-libritts_r-medium", "de_DE-mls-medium", "nl_NL-mls-medium"))
-job("yes/en", N["en"], lib, 5000); job("yes/phonemes", N["phonemes"], lib, 6000, True); job("yes/de", N["de"], de, 2500); job("yes/nl", N["nl"], nl, 1500); job("yes/hu", N["hu"], hu, 2500)
-job("no/en", SIMILAR * 3 + COMMON, lib, 7000); job("no/hu", SIMILAR_HU * 3 + COMMON_HU, hu, 3500)
+# The German and Dutch voices stretch a single word to 3 to 17 seconds, which is useless and fills the memory
+job("yes/en", N["en"], lib, 7000); job("yes/phonemes", N["phonemes"], lib, 8000, True); job("yes/hu", N["hu"], hu, 2500)
+job("no/en", SIMILAR * 3 + COMMON, lib, 9000); job("no/hu", SIMILAR_HU * 3 + COMMON_HU, hu, 3500)
 # Voices that aren't used for the training
 vctk, accents = V / "en_GB-vctk-medium.onnx", V / "en_US-l2arctic-medium.onnx"
 for key, text, hungarian in (("name", "Gemini", {"dzsemini": "Dzsemini", "dzseminaj": "Dzsemináj", "gemini": "Gemini"}), ("alexa", "Alexa", {"alexa": "Alexa"}), ("jarvis", "Hey Jarvis", {"jarvis": "Héj, dzsárvisz"})):

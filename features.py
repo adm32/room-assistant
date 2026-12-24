@@ -38,7 +38,10 @@ def build(job):
 if __name__ == "__main__":
     jobs = []; rng = random.Random(5)
     for kind in ("yes", "no"):
-        files = sorted(Path(kind).rglob("*.wav")); rng.shuffle(files); n = len(files) // 12
+        files = sorted(Path(kind).rglob("*.wav"))
+        if kind == "yes":
+            sizes = {f: len(trim(load(f))) / 16000 for f in files}; files = [f for f in files if 0.25 < sizes[f] < 1.2]; print("name clips", len(files), "of", len(sizes), "median s", round(float(np.median(list(sizes.values()))), 2), flush=True)
+        rng.shuffle(files); n = len(files) // 12
         for split, part_files, repeat, slide in (("testing", files[:n], 1, 1), ("validation", files[n:2 * n], 1, 10), ("training", files[2 * n:], 2 if kind == "yes" else 1, 10)):
             jobs += [(kind, split, part_files[i::PARTS], repeat, slide, i) for i in range(PARTS)]
     hu = sorted(Path("hu/train").glob("*.wav")); jobs += [("hungarian", "training", hu[i::PARTS], 1, 1, i) for i in range(PARTS)]
