@@ -10,7 +10,7 @@ Turns an old Android phone into an always-on voice assistant for one room, conne
   volume and mute.
 - **Restarting by itself** after a reboot, or if Android stops the app.
 
-Wake words are detected on the phone. After the wake word, your speech goes to your Home Assistant,
+Wake words, for example "Gemini", are detected on the phone. After the wake word, your speech goes to your Home Assistant,
 and what happens to it from there depends on the speech service you set up in it.
 
 > **Only use this at home on a Wi-Fi you trust.** Home Assistant connects to the phone without a

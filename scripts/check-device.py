@@ -1,4 +1,5 @@
-"""Connects to the app on localhost like Home Assistant does, and checks the lights of two LED strips."""
+"""Connects to the app on localhost like Home Assistant does, and checks the lights of two LED strips
+and the "Gemini" wake word."""
 
 import asyncio
 import time
@@ -42,6 +43,15 @@ async def main() -> None:
     assert not states[first].state
     assert states[second].state and states[second].brightness == 0.5
     assert (states[second].red, states[second].green, states[second].blue) == (1.0, 0.0, 0.0)
+
+    # Switching to "Gemini" makes the app load the model that was trained for it
+    voice = await client.get_voice_assistant_configuration(10)
+    print("Wake words:", [word.wake_word for word in voice.available_wake_words], voice.active_wake_words)
+    assert "gemini" in [word.id for word in voice.available_wake_words]
+    await client.set_voice_assistant_configuration(["gemini"])
+    await asyncio.sleep(5)
+    voice = await client.get_voice_assistant_configuration(10)
+    assert list(voice.active_wake_words) == ["gemini"]
     await client.disconnect()
 
 

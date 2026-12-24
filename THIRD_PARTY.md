@@ -31,3 +31,10 @@ The LED strip commands in `app/src/main/java/com/example/ava/leds/LedModel.kt` c
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+
+## "Gemini" wake word
+
+`app/src/main/assets/wakeWords/gemini.tflite` was trained for this app with
+[microWakeWord](https://github.com/OHF-Voice/micro-wake-word), on speech from
+[Piper](https://github.com/rhasspy/piper) voices mixed with recordings from FLEURS, AudioSet, the Free
+Music Archive and the MIT room recordings, and on microWakeWord's own speech and noise data.
