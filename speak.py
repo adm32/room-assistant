@@ -1,10 +1,30 @@
 """Speaks the wake name and similar phrases with many voices."""
-import json, subprocess, sys, itertools
+import json, os, random, shutil, subprocess, sys, itertools
 from pathlib import Path
 from names import NAMES, SIMILAR, SIMILAR_HU, COMMON, COMMON_HU
 name, scale = sys.argv[1], float(sys.argv[2]); N = NAMES[name]; PSG = Path("psg"); jobs = []
+# The generator's memory grows with every batch, so big jobs run as many short processes. Each one gets
+# random voice pairs and speeds, or they would all start with the same ones.
+CHUNK = int(os.environ.get("CHUNK", 1000)); source = PSG / "piper_sample_generator/__main__.py"; code = source.read_text()
+if "import random" not in code:
+    a = "speakers_iter = it.cycle(it.product(range(num_speakers), range(num_speakers)))"; b = """    settings_iter = it.cycle(
+        it.product(
+            slerp_weights,
+            length_scales,
+            noise_scales,
+            noise_scale_ws,
+        )
+    )"""
+    assert code.count(a) == 1 and code.count(b) == 1
+    code = code.replace(a, "speakers_iter = ((random.randrange(num_speakers), random.randrange(num_speakers)) for _ in it.count())")
+    code = code.replace(b, "    settings_iter = list(it.product(slerp_weights, length_scales, noise_scales, noise_scale_ws)); random.shuffle(settings_iter); settings_iter = it.cycle(settings_iter)")
+    source.write_text(code.replace("import os\n", "import os\nimport random\n", 1))
 def job(out, texts, model, count, phonemes=False, **scales):
-    count = max(20, int(count * scale)); Path("texts").mkdir(exist_ok=True); f = Path("texts") / (out.replace("/", "_") + ".txt"); f.write_text("\n".join(texts))
+    count = max(20, int(count * scale))
+    if str(model).endswith(".pt") and count > CHUNK and "#" not in out:
+        for i in range(0, count, CHUNK): job(f"{out}#{i}", random.sample(texts, len(texts)), model, min(CHUNK, count - i) / scale, phonemes, **scales)
+        return
+    Path("texts").mkdir(exist_ok=True); f = Path("texts") / (out.replace("/", "_") + ".txt"); f.write_text("\n".join(texts))
     cmd = [sys.executable, "-m", "piper_sample_generator", str(Path(f).resolve()), "--max-samples", str(count), "--output-dir", str(Path(out).resolve())]
     for m in model if isinstance(model, list) else [model]: cmd += ["--model", str(Path(m).resolve())]
     if str(model).endswith(".pt"): cmd += ["--batch-size", "40", "--slerp-weights", "0.5", "0.75", "0.95"]
@@ -27,8 +47,12 @@ def wait(limit):
             try: code = r[1].wait(timeout=0.5)
             except subprocess.TimeoutExpired: continue
             running.remove(r); print(r[0], "exit", code, len(list(Path(r[0]).glob("*.wav"))), flush=True)
+            if "#" in r[0]: # Back together with the other parts
+                folder, part = r[0].split("#"); Path(folder).mkdir(parents=True, exist_ok=True)
+                for f in Path(r[0]).glob("*.wav"): f.rename(Path(folder) / f"{part}_{f.name}")
+                shutil.rmtree(r[0])
             if code: failed.append(r[0]); print(Path("texts/" + r[0].replace("/", "_") + ".log").read_text()[-1500:], flush=True)
 for out, cmd in todo:
     wait(4); Path(out).mkdir(parents=True, exist_ok=True)
     running.append((out, subprocess.Popen(cmd, cwd=PSG, stdout=subprocess.DEVNULL, stderr=open("texts/" + out.replace("/", "_") + ".log", "w"), env={**__import__("os").environ, "OMP_NUM_THREADS": "1"})))
-wait(1); sys.exit(bool(failed))
+wait(1); print("samples", {d: len(list(Path(d).glob("*.wav"))) for d in sorted({o.split("#")[0] for o, _ in jobs})}); print(subprocess.run(["free", "-m"], capture_output=True, text=True).stdout); sys.exit(bool(failed))
