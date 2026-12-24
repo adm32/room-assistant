@@ -27,6 +27,7 @@ data class PlayerSettings(
     val enableErrorSound: Boolean = false,
     val errorSound: String = defaultErrorSound,
     val quietAfterCommands: Boolean = true,
+    val muteTv: Boolean = false,
 )
 
 private val DEFAULT = PlayerSettings()
@@ -104,4 +105,10 @@ interface PlayerSettingsStore : SettingsStore<PlayerSettings> {
      */
     val quietAfterCommands: SettingState<Boolean>
         get() = setting(get = { quietAfterCommands }, set = { copy(quietAfterCommands = it) })
+
+    /**
+     * Whether to mute the TV with infrared while someone talks to the assistant.
+     */
+    val muteTv: SettingState<Boolean>
+        get() = setting(get = { muteTv }, set = { copy(muteTv = it) })
 }

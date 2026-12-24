@@ -54,6 +54,9 @@ You can change these in Home Assistant on the phone's device page, without touch
 - **Wake Word Sensitivity:** higher hears you from farther away, but wakes by mistake more often.
 - **Microphone Mode:** phones differ in which one works best. Try **Camcorder** or **Unprocessed** if
   you are far away.
+- **Mute TV While Listening:** a TV that is on makes commands much harder to understand. This mutes a
+  Samsung TV with infrared as soon as you say the wake word, and turns the sound on again afterwards.
+  Try the **TV Mute** button first, it has to work from where the phone is.
 - **Wake Word Score** shows how much the last sound that was a bit like the wake word was like it.
   Say the wake word a few times from where you normally are. If the scores are mostly just below the
   limit, choose a higher sensitivity. For "Gemini", the limit is 93% for normal, 80% for high and 70%

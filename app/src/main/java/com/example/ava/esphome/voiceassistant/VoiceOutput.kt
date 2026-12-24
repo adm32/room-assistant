@@ -60,9 +60,16 @@ class VoiceOutputImpl(
     private val errorSound: suspend () -> String,
     volume: Float = 1.0f,
     muted: Boolean = false,
-    private val duckMultiplier: Float = 0.5f
+    private val duckMultiplier: Float = 0.5f,
+    /** Called when other sounds should get quieter, or can go back to normal. */
+    private val duckingChanged: (isDucked: Boolean) -> Unit = {}
 ) : VoiceOutput, MediaPlayer by mediaPlayer {
     private var _isDucked = false
+        set(value) {
+            if (field == value) return
+            field = value
+            duckingChanged(value)
+        }
 
     init {
         ttsPlayer.volume = volume

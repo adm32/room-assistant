@@ -109,6 +109,7 @@ class VoiceAssistant(
     suspend fun onDisconnected() {
         isConnected.value = false
         resetState(Disconnected)
+        voiceOutput.unDuck()
     }
 
     suspend fun handleMessage(message: MessageLite) {
