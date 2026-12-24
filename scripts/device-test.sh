@@ -53,7 +53,15 @@ check() { # Waits until the app answers like Home Assistant expects, and is allo
   echo "OK: $name"
 }
 
-adb root > /dev/null && sleep 3 && adb wait-for-device
+# The connection to an emulator that has just started can drop
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  adb wait-for-device
+  if adb root > /dev/null; then break; fi
+  sleep 3
+done
+sleep 3
+adb wait-for-device
+[ "$(adb shell id -u | tr -d '\r')" = 0 ]
 adb shell settings put global hide_error_dialogs 1 # Other apps on slow emulators freeze at times
 INSTALLED=$APK
 CHECK=""
@@ -135,7 +143,7 @@ PYTHON
     python3 scripts/check-device.py --update
     adb shell appops set "$APP" REQUEST_INSTALL_PACKAGES allow
     sleep 5
-    check after-allowing # Android stops some apps when this is allowed
+    check after-allowing --outdated # Android stops some apps when this is allowed
     adb shell am force-stop "$APP"
     adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
     for _ in $(seq 45); do
