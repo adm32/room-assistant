@@ -9,10 +9,12 @@ import androidx.activity.viewModels
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import com.example.ava.notifications.cancelNotListeningNotification
 import com.example.ava.permissions.VOICE_SATELLITE_PERMISSIONS
 import com.example.ava.services.EXTRA_START_SATELLITE
+import com.example.ava.services.wasAppOpened
 import com.example.ava.ui.MainNavHost
-import com.example.ava.ui.UpdateQuestion
+import com.example.ava.ui.SetupQuestion
 import com.example.ava.ui.services.ServiceViewModel
 import com.example.ava.ui.services.rememberLaunchWithMultiplePermissions
 import com.example.ava.ui.theme.AvaTheme
@@ -26,6 +28,8 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        wasAppOpened = true
+        cancelNotListeningNotification(this)
         enableEdgeToEdge()
         if (isRestart && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             // The app has to be visible to start the satellite, even if the device is locked
@@ -36,7 +40,7 @@ class MainActivity : ComponentActivity() {
             AvaTheme {
                 OnCreate()
                 MainNavHost()
-                UpdateQuestion()
+                SetupQuestion()
             }
         }
     }

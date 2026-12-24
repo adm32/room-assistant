@@ -1,8 +1,8 @@
 package com.example.ava.updates
 
 import android.content.Context
-import android.provider.Settings
 import com.example.ava.BuildConfig
+import com.example.ava.permissions.SystemSetting
 import com.example.ava.settings.VoiceSatelliteSettingsStore
 import com.example.ava.settings.builtInWakeWords
 import com.example.ava.settings.downloadedWakeWords
@@ -84,5 +84,5 @@ class Updates @Inject constructor(
 
     /** An update stops the app. It has to be able to come back without anyone touching the phone. */
     private suspend fun canRestart() =
-        satelliteSettingsStore.autoStart.get() && Settings.canDrawOverlays(context)
+        satelliteSettingsStore.autoStart.get() && SystemSetting.canRestart(context)
 }

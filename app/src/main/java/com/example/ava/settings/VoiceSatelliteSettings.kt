@@ -27,10 +27,10 @@ data class VoiceSatelliteSettings(
     val name: String = "Room Assistant",
     val serverPort: Int = DEFAULT_SERVER_PORT,
     val macAddress: String = DEFAULT_MAC_ADDRESS,
-    val autoStart: Boolean = false,
+    val autoStart: Boolean = true,
     val trustAllSSLCerts: Boolean = false,
     val autoUpdate: Boolean = true,
-    val askedForUpdates: Boolean = false,
+    val askedForSetup: Boolean = false,
 )
 
 private val DEFAULT = VoiceSatelliteSettings()
@@ -87,10 +87,10 @@ interface VoiceSatelliteSettingsStore : SettingsStore<VoiceSatelliteSettings> {
         get() = setting(get = { autoUpdate }, set = { copy(autoUpdate = it) })
 
     /**
-     * Whether the user was asked to allow the app to install updates.
+     * Whether the user doesn't want to be asked for the missing system settings again.
      */
-    val askedForUpdates: SettingState<Boolean>
-        get() = setting(get = { askedForUpdates }, set = { copy(askedForUpdates = it) })
+    val askedForSetup: SettingState<Boolean>
+        get() = setting(get = { askedForSetup }, set = { copy(askedForSetup = it) })
 
     /**
      * Ensures that a mac address has been generated and persisted.

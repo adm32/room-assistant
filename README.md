@@ -28,9 +28,9 @@ Needs Android 8 or newer.
 
 1. On the phone, download the `.apk` from [Releases](../../releases) and open it. Android asks you to
    allow installing apps from the browser.
-2. Open Room Assistant, allow the microphone, and press **Start**.
-3. In **Settings**, turn on **Autostart service**, then allow **Restart by itself** and
-   **No battery limits**. On Xiaomi phones, also follow **Xiaomi settings**.
+2. Open Room Assistant and allow the microphone. It starts listening by itself.
+3. The app leads you through the switches that it needs to run all the time. They are also in its
+   **Settings**.
 4. Leave the phone on a charger, without a PIN. With a PIN, Android only starts apps after a reboot
    once you unlock it.
 5. In Home Assistant, the phone shows up under **Settings > Devices & services**. Add it and follow
@@ -39,13 +39,14 @@ Needs Android 8 or newer.
 
 ## Updates
 
-The app asks once whether it may update itself, also under **Settings > Updates**. After that, the phone looks on this GitHub
-page twice a day and installs new versions by itself while nobody uses the assistant. Better versions
-of the "Gemini" wake word arrive the same way, and don't need that permission. Turn off **Automatic
-updates** to stop both. Android only installs versions that are signed with the same key.
+The phone looks on this GitHub page twice a day and installs new versions by itself while nobody uses
+the assistant. Better versions of the "Gemini" wake word arrive the same way. Android wants you to
+allow this and coming back by itself once: when you open the app, it leads you through the switches
+that are still missing. Turn off **Automatic updates** in the settings to stop both kinds of updates.
+Android only installs versions that are signed with the same key.
 
-Some phones ask you to confirm the first update. **App** in Home Assistant, under the phone's
-settings, also shows new versions and installs them.
+Some phones ask you to confirm an update, then a notification appears. **App** in Home Assistant,
+under the phone's settings, also shows new versions and installs them.
 
 ## If it doesn't hear you well
 

@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import com.example.ava.BuildConfig
+import com.example.ava.notifications.showUpdateNotification
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,10 @@ class AppUpdater @Inject constructor(@param:ApplicationContext private val conte
     val state = _state.asStateFlow()
     private val mutex = Mutex()
 
+    /** The version that Android wants the user to confirm, which a notification asks for. */
+    @Volatile
+    private var waitsForUser: AppRelease? = null
+
     /** Whether the user lets the app install updates. */
     val isAllowed get() = context.packageManager.canRequestPackageInstalls()
 
@@ -74,6 +79,7 @@ class AppUpdater @Inject constructor(@param:ApplicationContext private val conte
      */
     suspend fun install(byUser: Boolean) {
         val release = _state.value.release ?: return
+        if (!byUser && release == waitsForUser) return
         if (!isAllowed) {
             Timber.w("Not allowed to install updates")
             if (byUser) openPermission()
@@ -126,9 +132,14 @@ class AppUpdater @Inject constructor(@param:ApplicationContext private val conte
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 Timber.i("Android wants the user to confirm the update")
                 _state.update { it.copy(status = UpdateStatus.IDLE) }
-                if (intent.getBooleanExtra(EXTRA_BY_USER, false))
-                    IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
-                        ?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)?.let {
+                    if (intent.getBooleanExtra(EXTRA_BY_USER, false)) {
+                        context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } else {
+                        waitsForUser = _state.value.release
+                        showUpdateNotification(context, it)
+                    }
+                }
             }
 
             else -> {

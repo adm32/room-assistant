@@ -5,13 +5,23 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import com.example.ava.MainActivity
+import com.example.ava.notifications.showNotListeningNotification
 import com.example.ava.settings.VoiceSatelliteSettingsStore
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.seconds
+
+// The app opens within a second or two if it is allowed to
+private val OPENS_WITHIN = 8.seconds
+
+/** Whether the app was opened since its process started. */
+@Volatile
+internal var wasAppOpened = false
 
 const val EXTRA_START_SATELLITE = "com.example.ava.START_SATELLITE"
 
@@ -44,8 +54,12 @@ class BootReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
-                if (satelliteSettingsStore.get().autoStart)
+                if (satelliteSettingsStore.get().autoStart) {
                     context.openAppToStartSatellite()
+                    // Android doesn't tell if it, or the maker of the phone, prevented that
+                    delay(OPENS_WITHIN)
+                    if (!wasAppOpened) showNotListeningNotification(context)
+                }
             } finally {
                 pendingResult.finish()
             }

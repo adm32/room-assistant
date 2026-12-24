@@ -68,21 +68,31 @@ done
 adb shell appops set "$APP" SYSTEM_ALERT_WINDOW allow
 adb shell cmd appops write-settings
 
-echo "== Turn on autostart and open the LED screen"
+echo "== Open the app and its LED screen"
 adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
-if [ "$SCENARIO" != upgrade ]; then
-  sleep 3
-  adb exec-out screencap -p > "$OUT/question.png"
-  tap 'text="Not now"' # It asks to update itself
-fi
+case $SCENARIO in
+  upgrade) tap 'text="Start"' && sleep 3 ;; # Doesn't ask for anything, and its autostart stays off
+  kill) # Do what it asks for: two system settings are still missing
+    sleep 3
+    adb exec-out screencap -p > "$OUT/setup-1.png"
+    tap 'text="Open"' && tap 'text="Allow"'
+    adb exec-out screencap -p > "$OUT/setup-2.png"
+    tap 'text="Open"'
+    adb exec-out screencap -p > "$OUT/setup-3.png"
+    tap 'checkable="true"' && adb shell input keyevent BACK && sleep 2
+    adb exec-out screencap -p > "$OUT/setup-done.png"
+    adb shell dumpsys deviceidle whitelist | grep "$APP"
+    adb shell cmd appops get "$APP" REQUEST_INSTALL_PACKAGES | tee /dev/stderr | grep -q allow
+    ;;
+  *)
+    tap 'text="Not now"'
+    ;;
+esac
 tap 'text="Settings"|content-desc="Settings"'
-tap 'checkable="true"' # Autostart is the first switch
 adb exec-out screencap -p > "$OUT/settings.png"
 tap 'text="LED strips"'
 sleep 2
 adb exec-out screencap -p > "$OUT/led.png"
-adb shell cat "$DATA/voice_satellite_settings.json" | tee "$OUT/settings.json" && echo
-grep -qE '"autoStart": ?true' "$OUT/settings.json"
 
 echo "== Use two LED strips that aren't there"
 adb shell am force-stop "$APP"
@@ -91,6 +101,7 @@ LEDS=$(python3 -c 'import json; print(json.dumps({"strips": [
 adb shell "echo '$LEDS' > $DATA/led_settings.json &&
   chown \$(stat -c %u:%g $DATA) $DATA/led_settings.json && restorecon $DATA/led_settings.json"
 adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
+if [ "$SCENARIO" = upgrade ]; then tap 'text="Start"'; fi
 # shellcheck disable=SC2086
 check start $CHECK
 
@@ -141,6 +152,14 @@ PYTHON
     # Like someone who installs the new version by hand and does nothing else
     adb install -r "$APK"
     check after-upgrade --kept
+    echo "== Say so if it can't come back"
+    adb shell appops set "$APP" SYSTEM_ALERT_WINDOW deny
+    adb install -r "$APK"
+    sleep 15
+    adb shell dumpsys notification --noredact > "$OUT/notifications.txt"
+    grep -q "Room Assistant isn't listening" "$OUT/notifications.txt"
+    adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
+    check after-opening --kept
     ;;
 esac
 echo "All checks passed"
