@@ -9,9 +9,14 @@ import com.example.ava.esphome.voiceassistant.VoiceInputImpl
 import com.example.ava.settings.SettingState
 import com.example.ava.settings.builtInWakeWords
 import com.example.ava.wakewords.models.Sensitivity
+import com.google.protobuf.ByteString
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -19,8 +24,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.nio.ByteBuffer
+import java.util.Collections
+import kotlin.time.Duration.Companion.seconds
 
-private const val CHUNK_SIZE = 1280 // 40 ms
+private const val CHUNK_SIZE = 1280
+private const val CHUNK_MILLIS = 40L
+private const val BYTES_PER_SECOND = 32_000.0
 private const val WAV_HEADER_SIZE = 44
 
 /**
@@ -30,33 +39,39 @@ private const val WAV_HEADER_SIZE = 44
 @RunWith(AndroidJUnit4::class)
 class GeminiTest {
     private class Recording(name: String) : Microphone {
-        private val audio = InstrumentationRegistry.getInstrumentation().context.assets
+        val audio = InstrumentationRegistry.getInstrumentation().context.assets
             .open("speech/$name.wav").use { it.readBytes() }.drop(WAV_HEADER_SIZE).toByteArray()
         private var position = 0
+        val ended = CompletableDeferred<Unit>()
         override fun start() {}
         override fun read(): ByteBuffer {
-            if (position + CHUNK_SIZE > audio.size) throw EndOfRecording()
+            Thread.sleep(CHUNK_MILLIS) // As fast as someone speaks
             // The models read it directly from the memory, like from the real microphone
-            return ByteBuffer.allocateDirect(CHUNK_SIZE).apply {
-                put(audio, position, CHUNK_SIZE)
-                flip()
-                position += CHUNK_SIZE
+            val chunk = ByteBuffer.allocateDirect(CHUNK_SIZE)
+            if (position + CHUNK_SIZE > audio.size) {
+                ended.complete(Unit)
+                return chunk
             }
+            chunk.put(audio, position, CHUNK_SIZE).flip()
+            position += CHUNK_SIZE
+            return chunk
         }
 
         override fun stop() {}
         override fun close() {}
     }
 
-    private class EndOfRecording : Error()
-
     private fun <T> state(value: T) = MutableStateFlow(value).let { SettingState(it) { new -> it.value = new } }
 
-    /** Whether someone kept talking after each "Gemini" in a recording, and how much audio followed. */
-    private fun listenTo(name: String): List<Pair<Boolean, Int>> = runBlocking {
+    /**
+     * Whether someone kept talking after each "Gemini" in a recording, and the second of the
+     * recording from which Home Assistant hears it, or null if it doesn't.
+     */
+    private fun listenTo(name: String): List<Pair<Boolean, Double?>> = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val recording = Recording(name)
         val input = VoiceInputImpl(
-            microphone = flowOf(Recording(name)),
+            microphone = flowOf(recording),
             wakeWord = MicroWakeWord(),
             availableWakeWords = { builtInWakeWords(context) },
             availableStopWords = { emptyList() },
@@ -67,34 +82,41 @@ class GeminiTest {
             playsWakeSound = { true }
         )
         val detections = mutableListOf<AudioResult.WakeDetected>()
-        var streamed = 0
-        withTimeout(30_000) {
-            input.start().catch { if (it !is EndOfRecording) throw it }.collect {
+        var streamed = ByteString.EMPTY
+        val listening = launch(Dispatchers.Default) {
+            input.start().collect {
                 when (it) {
                     is AudioResult.WakeDetected -> {
                         detections += it
                         if (it.keepsTalking.await()) input.isStreaming = true
                     }
 
-                    is AudioResult.Audio -> streamed += it.audio.size()
+                    is AudioResult.Audio -> streamed = streamed.concat(it.audio)
                     is AudioResult.StopDetected -> {}
                 }
             }
         }
-        detections.map { it.keepsTalking.await() to streamed }
+        withTimeout(30.seconds) { recording.ended.await() }
+        delay(1.seconds)
+        listening.cancelAndJoin()
+        val start = if (streamed.isEmpty) null else {
+            val beginning = streamed.substring(0, CHUNK_SIZE).toByteArray().asList()
+            Collections.indexOfSubList(recording.audio.asList(), beginning) / BYTES_PER_SECOND
+        }
+        detections.map { it.keepsTalking.await() to start }
     }
 
     @Test
     fun should_hear_a_command_without_a_pause() {
-        val (keepsTalking, streamed) = listenTo("gemini_command").single()
+        val (keepsTalking, start) = listenTo("gemini_command").single()
         assertTrue(keepsTalking)
-        // The recording goes on for 2.4 s after the name, none of it may be missing
-        assertTrue("Only $streamed bytes were streamed", streamed >= 2.3 * 32_000)
+        // The name ends after 2.43 s and the command begins 0.1 s later
+        assertTrue("Home Assistant hears it from $start s", start!! in 2.2..2.53)
     }
 
     @Test
-    fun should_notice_a_pause() = assertEquals(listOf(false to 0), listenTo("gemini_pause"))
+    fun should_notice_a_pause() = assertEquals(listOf(false to null), listenTo("gemini_pause"))
 
     @Test
-    fun should_ignore_other_words() = assertEquals(emptyList<Pair<Boolean, Int>>(), listenTo("other_words"))
+    fun should_ignore_other_words() = assertEquals(emptyList<Pair<Boolean, Double?>>(), listenTo("other_words"))
 }
