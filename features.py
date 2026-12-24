@@ -10,18 +10,35 @@ def load(f):
     return a if sr == 16000 else resample_poly(a, 320, 441).astype(np.float32) if sr == 22050 else sys.exit(f"{f}: {sr} Hz")
 def trim(a):
     loud = np.flatnonzero(np.abs(a) > 0.02 * np.abs(a).max()); return a[loud[0]:loud[-1] + 1]
+def sound(folder): return sorted(Path(folder).glob("*.wav"))
+def level(a): return float(np.sqrt(np.mean(a[np.abs(a) > 0.05 * np.abs(a).max()] ** 2))) + 1e-6
+def across(a, room, turned, distance):
+    """Someone across the room. turned: 1 when facing 90 degrees away, which dulls the direct sound but not the echo."""
+    from scipy.signal import fftconvolve, firwin2, lfilter
+    away = 10 ** (np.array([0, 1, 2.5, 6, 10, 14]) * -turned / 20); direct = lfilter(firwin2(129, [0, 500, 1000, 2000, 4000, 8000], away, fs=16000), 1, np.concatenate([a, np.zeros(64)]))[64:]
+    r = room[np.argmax(np.abs(room)):].copy(); r[:48] = 0; r /= np.sqrt((r ** 2).sum()) + 1e-9
+    return (direct + distance * fftconvolve(a, r)[:len(a)]).astype(np.float32)
+def talking(a, other, snr):
+    """Someone else talks at the same time, like on TV."""
+    start = random.randrange(max(1, len(other) - len(a))); b = np.resize(other[start:start + len(a)], len(a)); return (a + b * level(a) / level(b) / 10 ** (snr / 20)).astype(np.float32)
 def build(job):
     kind, split, files, repeat, slide, part = job; seed = zlib.crc32(f"{kind}{split}{part}".encode()); random.seed(seed); np.random.seed(seed)
     from mmap_ninja.ragged import RaggedMmap
     from microwakeword.audio.augmentation import Augmentation
     from microwakeword.audio.audio_utils import generate_features_for_clip
-    speech = sorted(Path("hu/train").glob("*.wav"))
+    speech = sound("hu/train"); rooms = [load(f) for f in sound("rirs")]
+    def hard(a):
+        if random.random() < 0.7: a = across(a, random.choice(rooms), random.random() ** 0.5 if random.random() < 0.7 else 0, random.uniform(0.3, 1.8))
+        if random.random() < 0.35: a = talking(a, load(random.choice(speech)), random.uniform(-2, 15))
+        return a / max(1e-6, np.abs(a).max()) * 0.5
     if kind == "hungarian":
         def spectrograms():
-            for f in files: yield generate_features_for_clip(load(f) * random.uniform(0.1, 1.2), 10)
+            for f in files:
+                a = load(f); yield generate_features_for_clip(a * random.uniform(0.1, 1.2), 10)
+                yield generate_features_for_clip(hard(a) * random.uniform(0.01, 1.5), 10)
     else:
-        augment = Augmentation(augmentation_duration_s=3.2, impulse_paths=["rirs"], background_paths=["background/fma", "background/audioset"], background_min_snr_db=-3, background_max_snr_db=15, min_gain_db=-35,
-            augmentation_probabilities={"SevenBandParametricEQ": 0.2, "TanhDistortion": 0.1, "PitchShift": 0.2, "BandStopFilter": 0.1, "AddColorNoise": 0.15, "AddBackgroundNoise": 0.7, "Gain": 1.0, "RIR": 0.6})
+        augment = Augmentation(augmentation_duration_s=3.2, impulse_paths=["rirs"], background_paths=["background/fma", "background/audioset"], background_min_snr_db=-5, background_max_snr_db=15, min_gain_db=-35,
+            augmentation_probabilities={"SevenBandParametricEQ": 0.2, "TanhDistortion": 0.1, "PitchShift": 0.2, "BandStopFilter": 0.1, "AddColorNoise": 0.15, "AddBackgroundNoise": 0.7, "Gain": 1.0, "RIR": 0.15})
         def spectrograms():
             for _ in range(repeat):
                 for f in files:
@@ -31,7 +48,7 @@ def build(job):
                     parts = [a, tail]
                     if random.random() < 0.25:
                         s = load(random.choice(speech)); n = min(len(s), 24000); parts = [s[-n:] / max(0.01, np.abs(s[-n:]).max()) * 0.4, np.zeros(int(random.uniform(0.05, 0.4) * 16000), np.float32)] + parts
-                    x = generate_features_for_clip(augment.augment_clip(np.concatenate(parts).astype(np.float32)), 10)
+                    x = generate_features_for_clip(augment.augment_clip(hard(np.concatenate(parts).astype(np.float32))), 10)
                     for i in range(slide): yield x[i:len(x) - slide + 1 + i]
     d = OUT / kind / split; d.mkdir(parents=True, exist_ok=True); RaggedMmap.from_generator(out_dir=str(d / f"part{part}_mmap"), sample_generator=spectrograms(), batch_size=100, verbose=False)
     return f"{kind} {split} {part}: {len(files)} clips"
@@ -42,7 +59,7 @@ if __name__ == "__main__":
         if kind == "yes":
             sizes = {f: len(trim(load(f))) / 16000 for f in files}; files = [f for f in files if 0.25 < sizes[f] < 1.2]; print("name clips", len(files), "of", len(sizes), "median s", round(float(np.median(list(sizes.values()))), 2), flush=True)
         rng.shuffle(files); n = len(files) // 12
-        for split, part_files, repeat, slide in (("testing", files[:n], 1, 1), ("validation", files[n:2 * n], 1, 10), ("training", files[2 * n:], 2 if kind == "yes" else 1, 10)):
+        for split, part_files, repeat, slide in (("testing", files[:n], 1, 1), ("validation", files[n:2 * n], 1, 10), ("training", files[2 * n:], 4 if kind == "yes" else 2, 10)):
             jobs += [(kind, split, part_files[i::PARTS], repeat, slide, i) for i in range(PARTS)]
     hu = sorted(Path("hu/train").glob("*.wav")); jobs += [("hungarian", "training", hu[i::PARTS], 1, 1, i) for i in range(PARTS)]
     with ProcessPoolExecutor(4) as p:

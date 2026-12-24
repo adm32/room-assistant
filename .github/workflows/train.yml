@@ -13,9 +13,9 @@ jobs:
       matrix:
         include:
           - {name: all, scale: "0.04", steps: 200, kind: smoke, filters: 64, first: 32}
-          - {name: all, scale: "1", steps: 14000, kind: large, filters: 112, first: 48}
-          - {name: all, scale: "1", steps: 14000, kind: strict, strict: 60, filters: 112, first: 48}
-          - {name: soft, scale: "1", steps: 14000, kind: strict, strict: 60, filters: 112, first: 48}
+          - {name: all, scale: "1", steps: 20000, kind: far, filters: 112, first: 48}
+          - {name: all, scale: "1", steps: 20000, kind: far-wide, filters: 160, first: 64}
+          - {name: all, scale: "1", steps: 20000, kind: far-strict, strict: 40, filters: 112, first: 48}
     name: ${{ matrix.name }} (${{ matrix.kind }})
     defaults: {run: {shell: bash}}
     steps:
@@ -44,6 +44,7 @@ jobs:
       - name: Mix with rooms and noise
         run: |
           train/bin/python sounds.py raw/fma=background/fma raw/audioset=background/audioset raw/rirs/16khz=rirs raw/hu_train=hu/train raw/hu_dev=hu/test raw/hu_test=hu/test raw/en_dev=en/test raw/en_test=en/test
+          mkdir rirs_test background_test; ls rirs/*.wav | awk 'NR%6==0' | xargs mv -t rirs_test; ls background/audioset/*.wav | tail -300 | xargs mv -t background_test
           rm -rf raw; ls rirs | wc -l; time train/bin/python features.py 2>&1 | grep -v Warning; df -h / | tail -1
       - name: Train
         run: |
@@ -53,7 +54,7 @@ jobs:
           grep -E "Validation|recall|Step" train.log | tail -30 | cut -c1-300; ls -la trained/tflite_stream_state_internal_quant
       - uses: actions/upload-artifact@v4
         with: {name: "${{ matrix.name }}-${{ matrix.kind }}", path: trained/tflite_stream_state_internal_quant/*.tflite}
-      - name: Compare with Alexa and Hey Jarvis
+      - name: Compare with the one in the app
         run: train/bin/python check.py 2>&1 | grep -E "RESULT|Error|error|File" 
       - name: Print the model
         run: for f in trained/tflite_stream_state_internal_quant/*.tflite; do echo "MODEL $f $(sha256sum < $f)"; base64 -w 1000 $f | sed 's/^/MODEL64 /'; done
