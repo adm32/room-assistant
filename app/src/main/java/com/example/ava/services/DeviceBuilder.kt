@@ -19,7 +19,6 @@ import com.example.ava.esphome.voiceassistant.VoiceAssistant
 import com.example.ava.esphome.voiceassistant.VoiceInputImpl
 import com.example.ava.esphome.voiceassistant.VoiceOutputImpl
 import com.example.ava.leds.BluetoothLedLink
-import com.example.ava.leds.LedModel
 import com.example.ava.leds.LedStrip
 import com.example.ava.server.ServerImpl
 import com.example.ava.settings.AudioProcessingSettingsStore
@@ -106,7 +105,7 @@ class DeviceBuilder @Inject constructor(
 
     /** The light for an LED strip, null if it isn't supported. */
     private fun LedStripSettings.toLightEntity(coroutineContext: CoroutineContext): LightEntity? {
-        val model = LedModel.forName(deviceName) ?: return null
+        val model = model ?: return null
         val strip = LedStrip(
             coroutineContext = coroutineContext,
             model = model,

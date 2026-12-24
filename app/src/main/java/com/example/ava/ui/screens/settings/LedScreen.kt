@@ -1,6 +1,7 @@
 package com.example.ava.ui.screens.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
@@ -22,6 +23,7 @@ import com.example.ava.R
 import com.example.ava.permissions.LED_PERMISSIONS
 import com.example.ava.permissions.hasPermissions
 import com.example.ava.settings.LedSettings
+import com.example.ava.settings.LedStripSettings
 import com.example.ava.ui.screens.BackNavigationScreen
 import com.example.ava.ui.screens.settings.components.SectionTitle
 import com.example.ava.ui.screens.settings.components.SettingItem
@@ -40,6 +42,7 @@ fun LedScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle(LedSettings())
     val devices by viewModel.devices.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val testState by viewModel.testState.collectAsStateWithLifecycle()
     var isPermitted by remember { mutableStateOf(context.hasPermissions(LED_PERMISSIONS)) }
     val permissionsLauncher = rememberLaunchWithMultiplePermissions(
         onPermissionGranted = { isPermitted = true }
@@ -68,6 +71,7 @@ fun LedScreen(
                     }
                 )
             }
+            testState?.let { item { TestItem(it, viewModel::answerTest) } }
             item { Text(stringResource(R.string.description_led_strips_selected)) }
             item { HorizontalDivider() }
         }
@@ -105,6 +109,28 @@ fun LedScreen(
                 item { HorizontalDivider() }
                 item { SectionTitle(stringResource(R.string.label_led_unsupported)) }
                 items(unsupported, key = { it.address }) { Text(it.name) }
+            }
+        }
+    }
+}
+
+/** Asks whether the test worked, as the strip doesn't tell. */
+@Composable
+private fun TestItem(state: LedTestState, onAnswer: (LedStripSettings, Boolean) -> Unit) {
+    Column {
+        SettingItem(
+            name = stringResource(
+                if (state.isDone) R.string.led_test_question else R.string.led_test_running,
+                state.strip.number
+            ),
+            description = stringResource(R.string.led_test_progress, state.number, state.count)
+        )
+        Row {
+            TextButton(onClick = { onAnswer(state.strip, true) }, enabled = state.isDone) {
+                Text(stringResource(R.string.led_test_worked))
+            }
+            TextButton(onClick = { onAnswer(state.strip, false) }, enabled = state.isDone) {
+                Text(stringResource(R.string.led_test_try_next))
             }
         }
     }

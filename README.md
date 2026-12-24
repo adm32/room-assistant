@@ -34,8 +34,9 @@ Needs Android 8 or newer.
 ## LED strips
 
 1. Turn on the strips, and close their own app on all phones. They accept one connection at a time.
-2. In the app, open **Settings > LED strips** and tap your strip. It should turn red, green, blue and
-   white. Repeat this for each strip.
+2. In the app, open **Settings > LED strips** and tap your strip. It should turn red, green, blue,
+   white and then off. If it doesn't, press **No, try others** until it does, then **Yes**. Strips
+   with the same name can need different commands. Repeat this for each strip.
 3. Press **Stop** and **Start** on the home screen. The lights then show up in Home Assistant as
    LED Strip, LED Strip 2 and so on, and you can rename them there.
 

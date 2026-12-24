@@ -1,5 +1,6 @@
 package com.example.ava.settings
 
+import com.example.ava.leds.LedModel
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -25,6 +26,23 @@ class LedSettingsTest {
             listOf(1 to "C", 2 to "B"),
             one.plus("MELK", "C").strips.map { it.number to it.address }
         )
+    }
+
+    @Test
+    fun should_remember_model_of_one_strip() {
+        val model = LedModel.forId("ELK-BLEDOM/2")!!
+        assertEquals(
+            listOf("ELK-BLEDOM", "ELK-BLEDOM/2"),
+            two.withModel("B", model).strips.map { it.model?.id }
+        )
+    }
+
+    @Test
+    fun should_read_strips_without_model() = runTest {
+        val old = """{"strips":[{"number":1,"deviceName":"ELK-BLEDOM","address":"A"}]}"""
+        val serializer = SettingsSerializer(LedSettings.serializer(), LedSettings())
+        val settings = serializer.readFrom(old.byteInputStream())
+        assertEquals("ELK-BLEDOM", settings.strips.single().model?.id)
     }
 
     @Test

@@ -1,7 +1,9 @@
 package com.example.ava.leds
 
 import org.junit.Test
+import java.time.LocalDateTime
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 internal fun ByteArray.hex() = joinToString(" ") { "%02x".format(it) }
@@ -50,10 +52,41 @@ class LedModelTest {
 
     @Test
     fun all_models_should_have_valid_commands() = LED_MODELS.forEach { model ->
-        assertEquals(model, LedModel.forName(model.namePrefix))
+        assertEquals(model.namePrefix, LedModel.forName(model.namePrefix)?.namePrefix)
+        assertEquals(model, LedModel.forId(model.id))
         val (on, color, brightness) = model.commands(LedState(on = true))
         listOf(on, color, brightness, model.commands(LedState()).single()).forEach {
-            assertEquals(9, it.size, model.namePrefix)
+            assertEquals(9, it.size, model.id)
         }
     }
+
+    @Test
+    fun should_try_likely_alternatives_first() {
+        val model = LedModel.forName("ELK-BLEDOM")!!
+        val alternatives = model.alternatives()
+        assertEquals("ELK-BLEDOM/2", alternatives.first().id)
+        assertEquals("ELK-BLEDOM", alternatives.first().alternatives().first().id)
+        val (same, other) = alternatives.partition { it.characteristicUuid == model.characteristicUuid }
+        assertEquals(same + other, alternatives)
+    }
+
+    @Test
+    fun should_not_repeat_commands_in_alternatives() = LED_MODELS.forEach { model ->
+        fun LedModel.everything() = listOf(characteristicUuid) +
+                (handshake(LocalDateTime.MIN) + commands(LedState(on = true)) + commands(LedState()))
+                    .map { it.hex() }
+
+        val all = (listOf(model) + model.alternatives()).map { it.everything() }
+        assertEquals(all.distinct(), all, model.id)
+        assertEquals(LED_MODELS.map { it.everything() }.toSet(), all.toSet(), model.id)
+        assertFalse(model in model.alternatives())
+    }
+
+    @Test
+    fun should_send_time_in_handshake() = assertEquals(
+        // 2026-12-24 is a Thursday
+        listOf("7e 06 83 11 1e 05 04 00 ef", "7e 07 37 ff ff ff 00 ff ef"),
+        LedModel.forName("MELK-OF21")!!.handshake(LocalDateTime.of(2026, 12, 24, 17, 30, 5))
+            .map { it.hex() }
+    )
 }

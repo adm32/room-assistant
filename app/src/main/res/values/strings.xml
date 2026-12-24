@@ -37,9 +37,15 @@
     <string name="label_remove">Remove</string>
     <string name="led_status_scanning">Looking for LED strips. Turn them on and close their own app on all phones, a strip can only connect to one phone at a time.</string>
     <string name="led_status_scan_failed">Couldn\'t scan. Turn on Bluetooth, on Android 11 and older also Location, then try again.</string>
-    <string name="led_status_testing">Testing, the strip should turn red, green, blue and white</string>
-    <string name="led_status_test_done">Test sent. If the strip didn\'t turn red, green, blue and white, it isn\'t supported yet.</string>
+    <string name="led_status_testing">Testing, the strip should turn red, green, blue, white and off</string>
+    <string name="led_status_test_done">The strip is ready to use</string>
+    <string name="led_status_test_unsupported">The strip didn\'t react to any of the known commands, so it isn\'t supported yet</string>
     <string name="led_status_test_failed">Couldn\'t reach the strip. Close its own app on all phones and try again.</string>
+    <string name="led_test_running">Testing LED strip %1$d</string>
+    <string name="led_test_question">Did LED strip %1$d turn red, green, blue, white and then off?</string>
+    <string name="led_test_progress">Commands %1$d of %2$d</string>
+    <string name="led_test_worked">Yes</string>
+    <string name="led_test_try_next">No, try others</string>
     <string name="label_voice_satellite_first_wake_word">Wake word 1</string>
     <string name="label_voice_satellite_second_wake_word">Wake word 2</string>
     <string name="label_voice_satellite_wake_sound">Wake sound</string>

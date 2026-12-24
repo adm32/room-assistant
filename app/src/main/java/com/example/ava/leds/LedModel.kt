@@ -1,5 +1,6 @@
 package com.example.ava.leds
 
+import java.time.LocalDateTime
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -17,7 +18,8 @@ data class LedState(
 
 /**
  * The commands a family of Bluetooth LED controllers understands. Commands are bytes in hex, where
- * RR, GG and BB are replaced by the colour (0-255) and LL by the brightness (1-100).
+ * RR, GG and BB are replaced by the colour (0-255) and LL by the brightness (1-100). In the
+ * [handshake], hh, mm, ss and dd are replaced by the time and the day of the week (1-7).
  */
 class LedModel(
     val namePrefix: String,
@@ -26,32 +28,62 @@ class LedModel(
     private val off: String,
     private val color: String,
     private val brightness: String,
-    handshake: List<String> = emptyList()
+    private val handshake: List<String> = emptyList(),
+    /** Identifies the model in the settings, so it must not change. */
+    val id: String = namePrefix
 ) {
     /** The characteristic the commands are written to. */
     val characteristicUuid: UUID =
         UUID.fromString("0000$characteristic-0000-1000-8000-00805f9b34fb")
 
     /** Commands to send once after connecting, before the controller accepts anything else. */
-    val handshake = handshake.map { it.toCommand() }
+    fun handshake(now: LocalDateTime = LocalDateTime.now()): List<ByteArray> =
+        handshake.map { it.toCommand(now = now) }
 
     fun commands(state: LedState): List<ByteArray> =
         if (state.on) listOf(on, color, brightness).map { it.toCommand(state) }
         else listOf(off.toCommand())
 
+    /**
+     * Models with other commands, the most likely ones first. The name doesn't always tell which
+     * commands a controller understands.
+     */
+    fun alternatives(): List<LedModel> = (listOf(this) + LED_MODELS)
+        .distinctBy { it.allCommands }
+        .drop(1)
+        .sortedBy {
+            when {
+                it.namePrefix == namePrefix -> 0
+                it.characteristicUuid == characteristicUuid -> 1
+                else -> 2
+            }
+        }
+
+    private val allCommands
+        get() = listOf(characteristicUuid, on, off, color, brightness, handshake)
+
     companion object {
+        fun forId(id: String): LedModel? = LED_MODELS.firstOrNull { it.id == id }
+
         /** Finds the model by the name the controller advertises, null if it isn't supported. */
         fun forName(deviceName: String): LedModel? =
             LED_MODELS.firstOrNull { deviceName.startsWith(it.namePrefix, ignoreCase = true) }
     }
 }
 
-private fun String.toCommand(state: LedState = LedState()): ByteArray = split(' ').map {
+private fun String.toCommand(
+    state: LedState = LedState(),
+    now: LocalDateTime = LocalDateTime.MIN
+): ByteArray = split(' ').map {
     when (it) {
         "RR" -> state.red.scaledTo(255)
         "GG" -> state.green.scaledTo(255)
         "BB" -> state.blue.scaledTo(255)
         "LL" -> state.brightness.scaledTo(100).coerceAtLeast(1)
+        "hh" -> now.hour
+        "mm" -> now.minute
+        "ss" -> now.second
+        "dd" -> now.dayOfWeek.value
         else -> it.toInt(16)
     }.toByte()
 }.toByteArray()
@@ -92,6 +124,15 @@ internal val LED_MODELS = listOf(
         off = "7e 00 04 00 00 00 ff 00 ef",
         color = "7e 00 05 03 RR GG BB 00 ef",
         brightness = "7e 00 01 LL ff 00 ff 00 ef",
+    ),
+    LedModel(
+        namePrefix = "ELK-BLEDOM",
+        characteristic = "fff3",
+        on = "7e 04 04 f0 00 01 ff 00 ef",
+        off = "7e 04 04 00 00 00 ff 00 ef",
+        color = "7e 07 05 03 RR GG BB 0a ef",
+        brightness = "7e 04 01 LL 01 ff 02 01 ef",
+        id = "ELK-BLEDOM/2",
     ),
     LedModel(
         namePrefix = "ELK-BULB2",
@@ -152,6 +193,15 @@ internal val LED_MODELS = listOf(
         color = "7e 00 05 03 RR GG BB 00 ef",
         brightness = "7e 04 01 LL 01 ff ff 00 ef",
         handshake = listOf("7e 07 83", "7e 04 04"),
+    ),
+    LedModel(
+        namePrefix = "MELK-OF21",
+        characteristic = "fff3",
+        on = "7e 07 04 ff 00 01 02 01 ef",
+        off = "7e 07 04 00 00 00 02 01 ef",
+        color = "7e 07 05 03 RR GG BB 10 ef",
+        brightness = "7e 04 01 LL 01 ff 02 01 ef",
+        handshake = listOf("7e 06 83 hh mm ss dd 00 ef", "7e 07 37 ff ff ff 00 ff ef"),
     ),
     LedModel(
         namePrefix = "MELK-OG10",

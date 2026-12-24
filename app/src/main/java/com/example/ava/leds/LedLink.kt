@@ -26,6 +26,10 @@ private val WRITE_TIMEOUT = 3.seconds
 private val COMMAND_PAUSE = 150.milliseconds
 private val HANDSHAKE_PAUSE = 1.seconds
 
+/** The controller doesn't have the characteristic that the model's commands are written to. */
+class UnsupportedModelException(model: LedModel) :
+    IOException("LED strip doesn't accept ${model.id} commands")
+
 /** Sends commands to an LED controller. */
 interface LedLink {
     /** Sends the commands in order, connecting first if needed. Throws an IOException on failure. */
@@ -108,13 +112,17 @@ class BluetoothLedLink(
             callback.awaitSuccess(CONNECT_TIMEOUT, "connect")
             it.characteristic = gatt.services
                 .firstNotNullOfOrNull { service -> service.getCharacteristic(model.characteristicUuid) }
-                ?: throw IOException("LED strip doesn't accept ${model.namePrefix} commands")
-            model.handshake.forEach { command -> it.write(command, HANDSHAKE_PAUSE) }
+                ?: throw UnsupportedModelException(model)
+            model.handshake().forEach { command -> it.write(command, HANDSHAKE_PAUSE) }
         }
     }
 
     private suspend fun Connection.write(command: ByteArray, pause: Duration) {
-        val type = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        // Some controllers ignore the kind of write they don't announce
+        val type = if (characteristic.properties and
+            BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
+        ) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             gatt.writeCharacteristic(characteristic, command, type) == BluetoothStatusCodes.SUCCESS
         } else {
