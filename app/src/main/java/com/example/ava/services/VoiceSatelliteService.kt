@@ -24,6 +24,8 @@ import com.example.ava.utils.setTrustAllSSLCertificates
 import com.example.ava.utils.translate
 import com.example.ava.wakelocks.WifiWakeLock
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
@@ -102,7 +104,8 @@ class VoiceSatelliteService() : LifecycleService() {
         if (intent == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Restarted by the system after it was killed
             Timber.d("Restarting voice satellite")
-            openAppToStartSatellite()
+            // Goes on after this service has stopped
+            CoroutineScope(Dispatchers.Default).launch { applicationContext.openAppToStartSatellite() }
             stopSelf()
             super.onStartCommand(intent, flags, startId)
             return START_NOT_STICKY
