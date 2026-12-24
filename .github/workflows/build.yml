@@ -99,7 +99,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [kill, reboot, update, upgrade]
+        scenario: [kill, reboot, update, upgrade, voice]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v5

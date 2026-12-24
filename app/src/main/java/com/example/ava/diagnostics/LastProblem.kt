@@ -1,0 +1,74 @@
+package com.example.ava.diagnostics
+
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
+import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import timber.log.Timber
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private const val NO_PROBLEM = "None"
+private const val APP_PACKAGE = "com.example.ava"
+
+/**
+ * Remembers why the app stopped unexpectedly, so that Home Assistant can show it and nobody has to
+ * connect the phone to a computer to find out. Contains no names, addresses or anything that was said.
+ */
+@Singleton
+class LastProblem @Inject constructor(@param:ApplicationContext private val context: Context) {
+    private val file = File(context.filesDir, "last-problem.txt")
+    private val _text = MutableStateFlow(NO_PROBLEM)
+    val text = _text.asStateFlow()
+
+    /** Call once when the app starts. */
+    fun start() {
+        runCatching {
+            // An error that the app noticed itself says more than Android's reason
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) readExitReason()
+            if (file.exists()) _text.value = file.readText()
+        }.onFailure { Timber.w(it, "Can't read why the app stopped") }
+        val default = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching { file.writeText("${now(System.currentTimeMillis())}: ${describe(error)}") }
+            default?.uncaughtException(thread, error)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun readExitReason() {
+        val last = context.getSystemService(ActivityManager::class.java)
+            .getHistoricalProcessExitReasons(null, 0, 1).firstOrNull() ?: return
+        val reason = when (last.reason) {
+            ApplicationExitInfo.REASON_ANR -> "The app froze"
+            ApplicationExitInfo.REASON_CRASH_NATIVE -> "The app crashed (native)"
+            ApplicationExitInfo.REASON_LOW_MEMORY -> "Android needed the memory"
+            ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Android stopped it for using too much"
+            ApplicationExitInfo.REASON_SIGNALED -> "Stopped by signal ${last.status}"
+            else -> return // A crash is in the file, the rest was wanted
+        }
+        if (last.timestamp > file.lastModified()) file.apply {
+            writeText("${now(last.timestamp)}: $reason")
+            setLastModified(last.timestamp)
+        }
+    }
+
+    private fun now(time: Long) = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(Date(time))
+}
+
+/** The kind of error and where it happened. Not its message, which could contain an address. */
+internal fun describe(error: Throwable): String {
+    val cause = generateSequence(error) { it.cause.takeIf { cause -> cause !== it } }.take(10).last()
+    val frames = cause.stackTrace.toList()
+    val places = (frames.take(1) + frames.filter { it.className.startsWith(APP_PACKAGE) }.take(3)).distinct()
+    return (listOf(cause.javaClass.simpleName) + places.map { "${it.fileName}:${it.lineNumber} ${it.methodName}" })
+        .joinToString(", ")
+}

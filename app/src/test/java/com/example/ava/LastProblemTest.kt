@@ -1,0 +1,29 @@
+package com.example.ava
+
+import com.example.ava.diagnostics.describe
+import com.example.ava.esphome.entities.TextSensorEntity
+import com.example.esphomeproto.api.TextSensorStateResponse
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class LastProblemTest {
+    @Test
+    fun should_tell_what_happened_and_where_but_not_the_message() {
+        val text = describe(RuntimeException(IllegalStateException("http://192.168.1.2/secret")))
+        assertTrue(text.startsWith("IllegalStateException, LastProblemTest.kt:"), text)
+        assertContains(text, "should_tell_what_happened")
+        assertFalse("192" in text)
+    }
+
+    @Test
+    fun should_shorten_the_text_for_home_assistant() = runTest {
+        val entity = TextSensorEntity(1, "Last Problem", "last_problem", "", flowOf("x".repeat(400)))
+        assertEquals(255, (entity.subscribe().first() as TextSensorStateResponse).state.length)
+    }
+}

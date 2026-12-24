@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the app on a rooted emulator and checks it the way Home Assistant uses it, then checks that
-# it comes back by itself. Usage: device-test.sh app.apk kill|reboot|update|upgrade
+# it comes back by itself. Usage: device-test.sh app.apk kill|reboot|update|upgrade|voice
 # For update, old-app/ has an old version of the app that looks for updates on port 8000 of this
 # computer, and update.json is next to app.apk. For upgrade, it has the released version.
 # Needs adb and the Python package aioesphomeapi. Leaves screenshots and logs in device-test/.
@@ -90,7 +90,8 @@ case $SCENARIO in
     tap 'checkable="true"' && adb shell input keyevent BACK && sleep 2
     adb exec-out screencap -p > "$OUT/setup-done.png"
     adb shell dumpsys deviceidle whitelist | grep "$APP"
-    adb shell cmd appops get "$APP" REQUEST_INSTALL_PACKAGES | tee /dev/stderr | grep -q allow
+    adb shell cmd appops get "$APP" REQUEST_INSTALL_PACKAGES | tee "$OUT/updates-allowed.txt"
+    grep -q allow "$OUT/updates-allowed.txt"
     ;;
   *)
     tap 'text="Not now"'
@@ -120,7 +121,7 @@ case $SCENARIO in
     PID=$(adb shell pidof "$APP")
     adb shell kill -9 "$PID"
     sleep 3
-    check after-kill
+    check after-kill --killed
     [ "$(adb shell pidof "$APP")" != "$PID" ]
     ;;
   reboot)
@@ -156,7 +157,18 @@ PYTHON
     adb shell cat "/data/data/$APP/files/wakeWords/gemini.json" | tee "$OUT/wake-word.json" && echo
     grep -qE '"version": ?99' "$OUT/wake-word.json"
     ;;
+  voice)
+    PID=$(adb shell pidof "$APP")
+    python3 scripts/voice-runs.py
+    [ "$(adb shell pidof "$APP")" = "$PID" ]
+    check after-commands
+    ;;
   upgrade)
+    # Only shows how the released version does, the new one has its own scenario for that
+    PID=$(adb shell pidof "$APP")
+    python3 scripts/voice-runs.py || echo "The released version didn't manage all commands"
+    if [ "$(adb shell pidof "$APP")" != "$PID" ]; then echo "The released version restarted"; fi
+    adb logcat -b crash -d | grep -A25 "$APP" | head -60 || true
     # Like someone who installs the new version by hand and does nothing else
     adb install -r "$APK"
     check after-upgrade --kept

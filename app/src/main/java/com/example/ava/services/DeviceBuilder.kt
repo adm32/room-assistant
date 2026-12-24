@@ -7,6 +7,7 @@ import androidx.media3.common.C.AUDIO_CONTENT_TYPE_SPEECH
 import androidx.media3.common.C.USAGE_ASSISTANT
 import androidx.media3.common.C.USAGE_MEDIA
 import com.example.ava.BuildConfig
+import com.example.ava.diagnostics.LastProblem
 import com.example.ava.esphome.EspHomeDevice
 import com.example.ava.esphome.android.logger.TimberLogger
 import com.example.ava.esphome.android.mediaplayer.media3MediaPlayer
@@ -19,6 +20,7 @@ import com.example.ava.esphome.entities.MediaPlayerEntity
 import com.example.ava.esphome.entities.SelectEntity
 import com.example.ava.esphome.entities.SensorEntity
 import com.example.ava.esphome.entities.SwitchEntity
+import com.example.ava.esphome.entities.TextSensorEntity
 import com.example.ava.esphome.entities.UpdateEntity
 import com.example.ava.esphome.entities.UpdateEntityState
 import com.example.ava.esphome.voiceassistant.VoiceAssistant
@@ -58,7 +60,8 @@ class DeviceBuilder @Inject constructor(
     private val audioProcessingSettingsStore: AudioProcessingSettingsStore,
     private val playerSettingsStore: PlayerSettingsStore,
     private val ledSettingsStore: LedSettingsStore,
-    private val updates: Updates
+    private val updates: Updates,
+    private val lastProblem: LastProblem
 ) {
     suspend fun buildVoiceSatellite(coroutineContext: CoroutineContext): EspHomeDevice {
         val satelliteSettings = satelliteSettingsStore.get()
@@ -165,6 +168,13 @@ class DeviceBuilder @Inject constructor(
             icon = "mdi:account-voice",
             unit = "%",
             getState = wakeWord.lastScore.map { it * 100 }
+        ),
+        TextSensorEntity(
+            key = 2006,
+            name = "Last Problem",
+            objectId = "last_problem",
+            icon = "mdi:alert-circle-outline",
+            getState = lastProblem.text
         ),
         UpdateEntity(
             key = 2004,
