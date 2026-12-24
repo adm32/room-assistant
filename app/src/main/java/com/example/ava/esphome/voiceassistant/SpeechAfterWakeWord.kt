@@ -23,6 +23,9 @@ internal class SpeechAfterWakeWord {
     private var framesAfter = 0
     private var loudFrames = 0
 
+    /** Whether the answer for the last wake word is still missing. */
+    val isWaiting get() = threshold != null
+
     /** Call after adding the chunk in which the wake word was detected. */
     fun onDetected() {
         val wakeWord = levels.takeLast(WAKE_WORD_FRAMES).percentile(80)

@@ -155,9 +155,12 @@ class VoiceInputImpl(
                     // their internal state up to date
                     wakeWord.detect(audio).forEach {
                         wakeWords[it]?.let { detected ->
-                            keepsTalking = CompletableDeferred()
                             if (!wasStreaming) wakeAudio.onDetected()
-                            if (playsWakeSound()) speech.onDetected() else keepsTalking.complete(true)
+                            // Two wake words can be detected at once, they share the answer
+                            if (!speech.isWaiting) {
+                                keepsTalking = CompletableDeferred()
+                                if (playsWakeSound()) speech.onDetected() else keepsTalking.complete(true)
+                            }
                             send(AudioResult.WakeDetected(detected.wakeWord.wake_word, keepsTalking))
                         } ?: stopWords[it]?.let {
                             send(AudioResult.StopDetected())

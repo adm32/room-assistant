@@ -134,8 +134,8 @@ class Media3MediaPlayer(
             player.prepare()
         }.onFailure {
             Timber.e(it, "Error playing media $mediaUris")
-            onCompletion()
             close()
+            onCompletion()
         }
     }
 
@@ -155,8 +155,9 @@ class Media3MediaPlayer(
             Timber.d("Playback state changed to $playbackState")
             // If there's a playback error then the player state will return to idle
             if (playbackState == Player.STATE_ENDED || playbackState == Player.STATE_IDLE) {
-                onCompletion()
+                // Closed first, because the next sound may already start in onCompletion
                 close()
+                onCompletion()
             }
         }
 

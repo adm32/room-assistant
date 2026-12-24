@@ -13,6 +13,9 @@ Turns an old Android phone into an always-on voice assistant for one room, conne
 After a command like turning on a lamp, the phone stays quiet. It still speaks answers, questions and
 problems. To hear every reply, turn off **Quiet after commands** in the settings.
 
+Say the wake word and the command in one go, like "Gemini, turn on the lamp". If you pause after the
+wake word, you hear a sound and can speak then.
+
 Wake words, for example "Gemini", are detected on the phone. After the wake word, your speech goes to your Home Assistant,
 and what happens to it from there depends on the speech service you set up in it.
 
@@ -33,6 +36,28 @@ Needs Android 8 or newer.
 5. In Home Assistant, the phone shows up under **Settings > Devices & services**. Add it and follow
    the voice assistant setup. If it doesn't show up, add the **ESPHome** integration with the phone's
    IP address and port 6053.
+
+## Updates
+
+In **Settings > Updates**, allow installing updates once. After that, the phone looks on this GitHub
+page twice a day and installs new versions by itself while nobody uses the assistant. Better versions
+of the "Gemini" wake word arrive the same way, and don't need that permission. Turn off **Automatic
+updates** to stop both. Android only installs versions that are signed with the same key.
+
+Some phones ask you to confirm the first update. **App** in Home Assistant, under the phone's
+settings, also shows new versions and installs them.
+
+## If it doesn't hear you well
+
+You can change these in Home Assistant on the phone's device page, without touching the phone:
+
+- **Wake Word Sensitivity:** higher hears you from farther away, but wakes by mistake more often.
+- **Microphone Mode:** phones differ in which one works best. Try **Camcorder** or **Unprocessed** if
+  you are far away.
+- **Wake Word Score** shows how much the last sound that was a bit like the wake word was like it.
+  Say the wake word a few times from where you normally are. If the scores are mostly just below the
+  limit, choose a higher sensitivity. For "Gemini", the limit is 93% for normal, 80% for high and 70%
+  for very high.
 
 ## LED strips
 
@@ -58,10 +83,14 @@ supported.
 ## Development
 
 GitHub builds and tests every push, including on an emulator that kills the app and reboots, see
-`scripts/device-test.sh`. Pushing a tag like `v1.2.3` also publishes a release.
+`scripts/device-test.sh`. Pushing a tag like `v1.2.3` also publishes a release, which phones then install.
+Versions below 1 are published as pre-releases, which phones ignore.
+
+To update a wake word on all phones, replace its model in `app/src/main/assets/wakeWords/` and raise
+the `version` and change the `sha256` in its `.json` file on the main branch.
 
 The original documentation is in [docs/AVA.md](docs/AVA.md). Our additions are mostly in `leds/`,
-`tv/`, `esphome/entities/` and `services/RestartHelper.kt`, all under
+`tv/`, `updates/`, `esphome/entities/` and `services/RestartHelper.kt`, all under
 `app/src/main/java/com/example/ava/`.
 
 ## License
