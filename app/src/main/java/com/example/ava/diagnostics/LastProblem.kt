@@ -56,12 +56,17 @@ class LastProblem @Inject constructor(@param:ApplicationContext private val cont
     private fun readExitReason() {
         val last = context.getSystemService(ActivityManager::class.java)
             .getHistoricalProcessExitReasons(null, 0, 1).firstOrNull() ?: return
+        val description = last.description.orEmpty()
         val reason = when (last.reason) {
             ApplicationExitInfo.REASON_ANR -> "The app froze"
-            ApplicationExitInfo.REASON_CRASH_NATIVE -> "The app crashed (native)"
+            ApplicationExitInfo.REASON_CRASH_NATIVE -> "The app crashed in ${last.libraries()}"
             ApplicationExitInfo.REASON_LOW_MEMORY -> "Android needed the memory"
             ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Android stopped it for using too much"
             ApplicationExitInfo.REASON_SIGNALED -> "Stopped by signal ${last.status}"
+            // Some phones close apps to save power, and say so in the description
+            ApplicationExitInfo.REASON_USER_REQUESTED, ApplicationExitInfo.REASON_OTHER ->
+                if ("installPackage" in description) return else "Stopped by the phone, $description"
+
             else -> return // A crash is in the file, the rest was wanted
         }
         if (last.timestamp > file.lastModified()) file.apply {
@@ -70,8 +75,17 @@ class LastProblem @Inject constructor(@param:ApplicationContext private val cont
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun ApplicationExitInfo.libraries() = runCatching {
+        traceInputStream?.use { librariesIn(it.readBytes().toString(Charsets.ISO_8859_1)) }
+    }.getOrNull() ?: "unknown code"
+
     private fun now(time: Long) = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(Date(time))
 }
+
+/** The first libraries in a crash report, which are the ones that were running. */
+internal fun librariesIn(report: String) =
+    Regex("""lib[\w+-]+\.so""").findAll(report).map { it.value }.distinct().take(4).joinToString(", ")
 
 /** The kind of error and where it happened. Not its message, which could contain an address. */
 internal fun describe(error: Throwable): String {

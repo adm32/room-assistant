@@ -159,16 +159,22 @@ PYTHON
     ;;
   voice)
     PID=$(adb shell pidof "$APP")
-    python3 scripts/voice-runs.py
+    python3 scripts/voice-runs.py 2
+    [ "$(adb shell pidof "$APP")" = "$PID" ]
+    echo "== Keep running when the phone's sound system fails"
+    python3 scripts/voice-runs.py 1 --sound-failure
     [ "$(adb shell pidof "$APP")" = "$PID" ]
     check after-commands
     ;;
   upgrade)
     # Only shows how the released version does, the new one has its own scenario for that
     PID=$(adb shell pidof "$APP")
-    python3 scripts/voice-runs.py || echo "The released version didn't manage all commands"
+    python3 scripts/voice-runs.py 1 || echo "The released version didn't manage all commands"
     if [ "$(adb shell pidof "$APP")" != "$PID" ]; then echo "The released version restarted"; fi
+    python3 scripts/voice-runs.py 1 --sound-failure || echo "The released version failed with the sound system"
+    echo "The released version was process $PID, now: $(adb shell pidof "$APP")"
     adb logcat -b crash -d | grep -A25 "$APP" | head -60 || true
+    adb logcat -b crash -c
     # Like someone who installs the new version by hand and does nothing else
     adb install -r "$APK"
     check after-upgrade --kept

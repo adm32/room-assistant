@@ -1,6 +1,7 @@
 package com.example.ava
 
 import com.example.ava.diagnostics.describe
+import com.example.ava.diagnostics.librariesIn
 import com.example.ava.esphome.entities.TextSensorEntity
 import com.example.esphomeproto.api.TextSensorStateResponse
 import kotlinx.coroutines.flow.first
@@ -19,6 +20,12 @@ class LastProblemTest {
         assertTrue(text.startsWith("IllegalStateException, LastProblemTest.kt:"), text)
         assertContains(text, "should_tell_what_happened")
         assertFalse("192" in text)
+    }
+
+    @Test
+    fun should_name_the_libraries_that_crashed() {
+        val report = "\u0012/apex/lib64/bionic/libc.so\u0002abort\u0000base.apk!libtensorflowlite_jni.so\u0001libc.so"
+        assertEquals("libc.so, libtensorflowlite_jni.so", librariesIn(report))
     }
 
     @Test

@@ -1,12 +1,15 @@
 """Runs whole voice commands with the app on localhost like Home Assistant does: the app listens, gets a
 reply and plays it. Commands start with an announcement, because nobody can speak to an emulator.
-Fails if the app drops the connection, doesn't listen or never finishes a reply."""
+Fails if the app drops the connection, doesn't listen or never finishes a reply.
+Needs the number of rounds. --sound-failure first restarts the phone's sound system."""
 
 import asyncio
 import functools
 import http.server
 import math
 import struct
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -109,7 +112,8 @@ class Home:
             self.client.light_command(light, state=True, brightness=0.5)
         if streams:
             self.send(Event.VOICE_ASSISTANT_INTENT_PROGRESS, tts_start_streaming="1")
-        self.send(Event.VOICE_ASSISTANT_INTENT_END, conversation_id="1", continue_conversation=str(int(asks_back)))
+        self.send(Event.VOICE_ASSISTANT_INTENT_END, conversation_id="1",
+                  continue_conversation=str(int(asks_back)))
         self.send(Event.VOICE_ASSISTANT_TTS_START, text=text)
         self.send(Event.VOICE_ASSISTANT_TTS_END, url=f"{COMPUTER}/{reply}.wav")
         self.send(Event.VOICE_ASSISTANT_RUN_END)
@@ -124,7 +128,15 @@ async def main() -> None:
     def step(name: str) -> None:
         print(f"{time.strftime('%X')} {name}", flush=True)
 
-    for number in (1, 2):
+    if "--sound-failure" in sys.argv:
+        step("The phone's sound system fails while the app listens")
+        await home.ask()
+        subprocess.run(["adb", "shell", "kill -9 $(pidof audioserver)"], check=True)
+        await asyncio.sleep(5)
+        await home.command("short", answer)
+        await home.wait("the end of the answer", home.finished.get(), 15)
+
+    for number in range(1, int(sys.argv[1]) + 1):
         step(f"Round {number}: an answer")
         await home.ask()
         await home.command("short", answer)
