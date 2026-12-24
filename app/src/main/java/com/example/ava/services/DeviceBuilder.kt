@@ -66,7 +66,8 @@ class DeviceBuilder @Inject constructor(
             voiceAssistant = VoiceAssistant(
                 coroutineContext = coroutineContext,
                 voiceInput = microphoneSettingsStore.toVoiceInput(),
-                voiceOutput = voiceOutput
+                voiceOutput = voiceOutput,
+                quietAfterCommands = { playerSettingsStore.quietAfterCommands.get() }
             ),
             logger = TimberLogger(),
             entities = listOf(

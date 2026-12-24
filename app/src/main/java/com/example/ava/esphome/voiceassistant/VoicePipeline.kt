@@ -25,13 +25,17 @@ class VoicePipeline(
     private val sendMessage: suspend (MessageLite) -> Unit,
     private val listeningChanged: (listening: Boolean) -> Unit,
     private val stateChanged: (state: EspHomeState) -> Unit,
-    private val ended: suspend (continueConversation: Boolean) -> Unit
+    private val ended: suspend (continueConversation: Boolean) -> Unit,
+    /** Whether to stay quiet if the reply only says that a command was carried out. */
+    private val quietAfterCommands: suspend () -> Boolean = { false }
 ) {
     private var continueConversation = false
     private val micAudioBuffer = ArrayDeque<ByteString>()
     private var isRunning = false
     private var ttsStreamUrl: String? = null
     private var ttsPlayed = false
+    private var request = ""
+    private var stayQuiet = false
 
     private var _state: EspHomeState = Listening
     val state get() = _state
@@ -74,6 +78,8 @@ class VoicePipeline(
                 isRunning = true
                 continueConversation = false
                 ttsPlayed = false
+                request = ""
+                stayQuiet = false
                 // Prepare TTS playback
                 ttsStreamUrl = voiceEvent.dataList.firstOrNull { data -> data.name == "url" }?.value
                 // Init the player early so it gains system audio focus, this ducks any
@@ -84,6 +90,7 @@ class VoicePipeline(
 
             VoiceAssistantEvent.VOICE_ASSISTANT_STT_VAD_END, VoiceAssistantEvent.VOICE_ASSISTANT_STT_END -> {
                 // Received after the user has finished speaking
+                voiceEvent.dataList.firstOrNull { data -> data.name == "text" }?.value?.let { request = it }
                 updateState(Processing)
             }
 
@@ -108,11 +115,13 @@ class VoicePipeline(
             VoiceAssistantEvent.VOICE_ASSISTANT_TTS_START -> {
                 // TTS response is being generated
                 updateState(Responding)
+                val reply = voiceEvent.dataList.firstOrNull { data -> data.name == "text" }?.value ?: ""
+                stayQuiet = !continueConversation && isConfirmation(reply, request) && quietAfterCommands()
             }
 
             VoiceAssistantEvent.VOICE_ASSISTANT_TTS_END -> {
                 // If the pipeline doesn't support TTS streaming, play the complete TTS response now
-                if (!ttsPlayed) {
+                if (!ttsPlayed && !stayQuiet) {
                     voiceEvent.dataList.firstOrNull { data -> data.name == "url" }?.value?.let {
                         ttsPlayed = true
                         voiceOutput.playTTS(it) { scope.launch { fireEnded() } }

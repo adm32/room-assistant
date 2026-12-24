@@ -58,6 +58,8 @@
     <string name="description_custom_timer_sound_location">Specify a different file to play</string>
     <string name="label_timer_sound_repeat">Repeat timer sound</string>
     <string name="description_timer_sound_repeat">If enabled, repeat the sound until you say "stop"</string>
+    <string name="label_quiet_after_commands">Quiet after commands</string>
+    <string name="description_quiet_after_commands">Don\'t say that a lamp or another device was switched. Answers, questions and problems are still spoken</string>
     <string name="label_voice_satellite_error_sound">Error sound</string>
     <string name="description_voice_satellite_error_sound">Play a sound when a voice assistant error occurs</string>
     <string name="label_custom_error_sound">Custom error sound</string>

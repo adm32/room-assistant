@@ -26,15 +26,61 @@ class VoicePipelineTest {
         sendMessage: suspend (MessageLite) -> Unit = {},
         listeningChanged: (Boolean) -> Unit = {},
         stateChanged: (EspHomeState) -> Unit = {},
-        ended: suspend (continueConversation: Boolean) -> Unit = {}
+        ended: suspend (continueConversation: Boolean) -> Unit = {},
+        quietAfterCommands: Boolean = false
     ) = VoicePipeline(
         scope = this,
         voiceOutput = voiceOutput,
         sendMessage = sendMessage,
         listeningChanged = listeningChanged,
         stateChanged = stateChanged,
-        ended = ended
+        ended = ended,
+        quietAfterCommands = { quietAfterCommands }
     )
+
+    /** What is played when [reply] is the answer to [request], and whether the assistant listens again. */
+    private suspend fun TestScope.replyTo(
+        request: String, reply: String, quiet: Boolean = true, followUp: Boolean = false
+    ): Pair<String?, Boolean?> {
+        var played: String? = null
+        var continued: Boolean? = null
+        val pipeline = createPipeline(
+            voiceOutput = object : StubVoiceOutput() {
+                override fun playTTS(ttsUrl: String, onCompletion: () -> Unit) {
+                    played = ttsUrl
+                    onCompletion()
+                }
+            },
+            ended = { continued = it },
+            quietAfterCommands = quiet
+        )
+        for ((type, name, value) in listOf(
+            Triple(VoiceAssistantEvent.VOICE_ASSISTANT_RUN_START, "url", "stream"),
+            Triple(VoiceAssistantEvent.VOICE_ASSISTANT_STT_END, "text", request),
+            Triple(VoiceAssistantEvent.VOICE_ASSISTANT_INTENT_END, "continue_conversation", if (followUp) "1" else "0"),
+            Triple(VoiceAssistantEvent.VOICE_ASSISTANT_TTS_START, "text", reply),
+            Triple(VoiceAssistantEvent.VOICE_ASSISTANT_TTS_END, "url", "reply"),
+            Triple(VoiceAssistantEvent.VOICE_ASSISTANT_RUN_END, "", "")
+        )) pipeline.handleEvent(voiceAssistantEventResponse {
+            eventType = type
+            data += voiceAssistantEventData { this.name = name; this.value = value }
+        })
+        advanceUntilIdle()
+        return played to continued
+    }
+
+    @Test
+    fun should_stay_quiet_after_commands_if_enabled() = runTest {
+        assertEquals(null to false, replyTo("Kapcsold fel a lámpát.", "A lámpa bekapcsolva"))
+        assertEquals("reply" to false, replyTo("Kapcsold fel a lámpát.", "A lámpa bekapcsolva", quiet = false))
+    }
+
+    @Test
+    fun should_speak_answers_and_questions() = runTest {
+        assertEquals("reply" to false, replyTo("Hány óra van?", "11:42"))
+        assertEquals("reply" to true, replyTo("Kapcsold fel.", "Melyik lámpát?", followUp = true))
+        assertEquals("reply" to true, replyTo("Kapcsold fel.", "Felkapcsoltam a lámpát", followUp = true))
+    }
 
     @Test
     fun should_fire_changed_callbacks_on_start() = runTest {

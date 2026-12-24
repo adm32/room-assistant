@@ -10,6 +10,9 @@ Turns an old Android phone into an always-on voice assistant for one room, conne
   volume and mute.
 - **Restarting by itself** after a reboot, or if Android stops the app.
 
+After a command like turning on a lamp, the phone stays quiet. It still speaks answers, questions and
+problems. To hear every reply, turn off **Quiet after commands** in the settings.
+
 Wake words, for example "Gemini", are detected on the phone. After the wake word, your speech goes to your Home Assistant,
 and what happens to it from there depends on the speech service you set up in it.
 

@@ -158,6 +158,10 @@ class SettingsViewModel @Inject constructor(
         playerSettingsStore.enableErrorSound.set(enableErrorSound)
     }
 
+    fun saveQuietAfterCommands(quietAfterCommands: Boolean) = viewModelScope.launch {
+        playerSettingsStore.quietAfterCommands.set(quietAfterCommands)
+    }
+
     fun saveErrorSound(uri: Uri?) = viewModelScope.launch {
         if (uri != null) {
             context.contentResolver.takePersistableUriPermission(

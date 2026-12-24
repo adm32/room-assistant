@@ -124,6 +124,15 @@ fun SettingsScreen(
         }
         item {
             SwitchSetting(
+                name = stringResource(R.string.label_quiet_after_commands),
+                description = stringResource(R.string.description_quiet_after_commands),
+                value = playerState?.quietAfterCommands ?: true,
+                enabled = enabled,
+                onCheckedChange = { viewModel.saveQuietAfterCommands(it) }
+            )
+        }
+        item {
+            SwitchSetting(
                 name = stringResource(R.string.label_voice_satellite_wake_sound),
                 description = stringResource(R.string.description_voice_satellite_wake_sound),
                 value = playerState?.enableWakeSound ?: true,

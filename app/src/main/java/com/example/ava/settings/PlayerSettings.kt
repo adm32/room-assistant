@@ -26,6 +26,7 @@ data class PlayerSettings(
     val repeatTimerFinishedSound: Boolean = true,
     val enableErrorSound: Boolean = false,
     val errorSound: String = defaultErrorSound,
+    val quietAfterCommands: Boolean = true,
 )
 
 private val DEFAULT = PlayerSettings()
@@ -97,4 +98,10 @@ interface PlayerSettingsStore : SettingsStore<PlayerSettings> {
      */
     val errorSound: SettingState<String>
         get() = setting(get = { errorSound }, set = { copy(errorSound = it) })
+
+    /**
+     * Whether replies that only say a command was carried out aren't spoken.
+     */
+    val quietAfterCommands: SettingState<Boolean>
+        get() = setting(get = { quietAfterCommands }, set = { copy(quietAfterCommands = it) })
 }
