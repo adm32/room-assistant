@@ -111,7 +111,8 @@ class Media3MediaPlayer(
     }
 
     override fun requestFocus() {
-        init()
+        if (!isPlayerInit)
+            init()
     }
 
     override fun play(mediaUris: Iterable<String>, onCompletion: () -> Unit) {

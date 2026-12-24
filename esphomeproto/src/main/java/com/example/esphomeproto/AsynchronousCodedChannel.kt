@@ -5,6 +5,9 @@ import com.google.protobuf.MessageLite
 import java.nio.ByteBuffer
 import java.nio.channels.AsynchronousByteChannel
 
+// Home Assistant's messages are far smaller. Without a limit, broken data could use up the memory.
+private const val MAX_MESSAGE_SIZE = 4 * 1024 * 1024
+
 class AsynchronousCodedChannel<T : AsynchronousByteChannel>(channel: T) :
     AsynchronousBufferedByteChannel<T>(channel) {
 
@@ -48,6 +51,8 @@ class AsynchronousCodedChannel<T : AsynchronousByteChannel>(channel: T) :
 
         val length = readVarUInt().toInt()
         val messageType = readVarUInt().toInt()
+        if (length !in 0..MAX_MESSAGE_SIZE)
+            error("Unsupported message size: $length")
         val messageBytes = ByteArray(length)
         readFully(messageBytes, 0, length)
         return MESSAGE_PARSERS.getOrDefault(messageType, null)

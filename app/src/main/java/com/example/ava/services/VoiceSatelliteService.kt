@@ -46,6 +46,7 @@ class VoiceSatelliteService() : LifecycleService() {
     private val wifiWakeLock = WifiWakeLock()
     private var voiceSatelliteNsd = AtomicReference<NsdRegistration?>(null)
     private val _voiceSatellite = MutableStateFlow<EspHomeDevice?>(null)
+    private var isStarting = false
 
     val voiceSatelliteState = _voiceSatellite.flatMapLatest {
         it?.voiceAssistant?.state ?: flowOf(Stopped)
@@ -99,8 +100,10 @@ class VoiceSatelliteService() : LifecycleService() {
             return START_NOT_STICKY
         }
         lifecycleScope.launch {
-            // already started?
-            if (_voiceSatellite.value == null) {
+            // Already started, or about to be? Starting takes a moment, and a second assistant
+            // couldn't use the same port.
+            if (_voiceSatellite.value == null && !isStarting) {
+                isStarting = true
                 Timber.d("Starting voice satellite")
                 startForeground(
                     2,
@@ -116,6 +119,7 @@ class VoiceSatelliteService() : LifecycleService() {
                         .apply { start() }
                 voiceSatelliteNsd.set(registerVoiceSatelliteNsd(settings))
                 wifiWakeLock.acquire()
+                isStarting = false
             }
         }
         return super.onStartCommand(intent, flags, startId)

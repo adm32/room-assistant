@@ -12,8 +12,14 @@ import com.example.esphomeproto.api.voiceAssistantRequest
 import com.google.protobuf.ByteString
 import com.google.protobuf.MessageLite
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import kotlin.time.Duration.Companion.seconds
+
+// Home Assistant normally answers at once. Without an answer the assistant would listen forever.
+internal val START_TIMEOUT = 10.seconds
 
 /**
  * Tracks the state of a voice pipeline run.
@@ -27,11 +33,16 @@ class VoicePipeline(
     private val stateChanged: (state: EspHomeState) -> Unit,
     private val ended: suspend (continueConversation: Boolean) -> Unit,
     /** Whether to stay quiet if the reply only says that a command was carried out. */
-    private val quietAfterCommands: suspend () -> Boolean = { false }
+    private val quietAfterCommands: suspend () -> Boolean = { false },
+    /** Whether this interrupts another run, which Home Assistant then still reports the end of. */
+    private val interruptsRun: Boolean = false
 ) {
     private var continueConversation = false
     private val micAudioBuffer = ArrayDeque<ByteString>()
-    private var isRunning = false
+    var isRunning = false
+        private set
+    private var isFinished = false
+    private var startTimeout: Job? = null
     private var ttsStreamUrl: String? = null
     private var ttsPlayed = false
     private var request = ""
@@ -47,6 +58,12 @@ class VoicePipeline(
     suspend fun start(wakeWordPhrase: String = "") {
         stateChanged(state)
         listeningChanged(state == Listening)
+        startTimeout = scope.launch {
+            delay(START_TIMEOUT)
+            startTimeout = null
+            sendMessage(voiceAssistantRequest { start = false })
+            onError("no-answer", "Home Assistant didn't answer")
+        }
         sendMessage(voiceAssistantRequest {
             start = true
             this.wakeWordPhrase = wakeWordPhrase
@@ -61,7 +78,10 @@ class VoicePipeline(
         } else if (isRunning) {
             sendMessage(voiceAssistantRequest { start = false })
         }
+        startTimeout?.cancel()
+        startTimeout = null
         isRunning = false
+        isFinished = true
         ttsPlayed = false
         continueConversation = false
         micAudioBuffer.clear()
@@ -72,10 +92,21 @@ class VoicePipeline(
      * Handles a new voice assistant event, updating state and TTS playback as required..
      */
     suspend fun handleEvent(voiceEvent: VoiceAssistantEventResponse) {
+        if (voiceEvent.eventType != VoiceAssistantEvent.VOICE_ASSISTANT_RUN_START) {
+            val isFromInterruptedRun = interruptsRun && !isRunning &&
+                    voiceEvent.eventType != VoiceAssistantEvent.VOICE_ASSISTANT_ERROR
+            if (isFinished || isFromInterruptedRun) {
+                Timber.d("Ignoring event of an earlier run: ${voiceEvent.eventType}")
+                return
+            }
+        }
         when (voiceEvent.eventType) {
             VoiceAssistantEvent.VOICE_ASSISTANT_RUN_START -> {
                 // From this point microphone audio can be sent
+                startTimeout?.cancel()
+                startTimeout = null
                 isRunning = true
+                isFinished = false
                 continueConversation = false
                 ttsPlayed = false
                 request = ""
@@ -140,16 +171,22 @@ class VoicePipeline(
                 val code = voiceEvent.dataList.firstOrNull { it.name == "code" }?.value ?: "unknown"
                 val message = voiceEvent.dataList.firstOrNull { it.name == "message" }?.value
                     ?: "Unknown error"
-                Timber.w("Voice assistant error ($code): $message")
-                updateState(VoiceError(message))
-                voiceOutput.playErrorSound {
-                    scope.launch { fireEnded() }
-                }
+                onError(code, message)
             }
 
             else -> {
                 Timber.d("Unhandled voice assistant event: ${voiceEvent.eventType}")
             }
+        }
+    }
+
+    private suspend fun onError(code: String, message: String) {
+        Timber.w("Voice assistant error ($code): $message")
+        updateState(VoiceError(message))
+        // The run ends after the sound, not when Home Assistant reports its end
+        ttsPlayed = true
+        voiceOutput.playErrorSound {
+            scope.launch { fireEnded() }
         }
     }
 
@@ -188,7 +225,6 @@ class VoicePipeline(
             return
         if (!isRunning) {
             micAudioBuffer.add(audio)
-            Timber.d("Buffering mic audio, current size: ${micAudioBuffer.size}")
         } else {
             while (micAudioBuffer.isNotEmpty()) {
                 sendMessage(voiceAssistantAudio { data = micAudioBuffer.removeFirst() })

@@ -4,6 +4,7 @@ import com.example.ava.esphome.Connected
 import com.example.ava.esphome.EspHomeState
 import com.example.ava.esphome.voiceassistant.Listening
 import com.example.ava.esphome.voiceassistant.Responding
+import com.example.ava.esphome.voiceassistant.VoiceError
 import com.example.ava.esphome.voiceassistant.VoicePipeline
 import com.example.ava.stubs.StubVoiceOutput
 import com.example.esphomeproto.api.VoiceAssistantAnnounceFinished
@@ -19,6 +20,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class VoicePipelineTest {
     fun TestScope.createPipeline(
@@ -27,7 +29,8 @@ class VoicePipelineTest {
         listeningChanged: (Boolean) -> Unit = {},
         stateChanged: (EspHomeState) -> Unit = {},
         ended: suspend (continueConversation: Boolean) -> Unit = {},
-        quietAfterCommands: Boolean = false
+        quietAfterCommands: Boolean = false,
+        interruptsRun: Boolean = false
     ) = VoicePipeline(
         scope = this,
         voiceOutput = voiceOutput,
@@ -35,7 +38,8 @@ class VoicePipelineTest {
         listeningChanged = listeningChanged,
         stateChanged = stateChanged,
         ended = ended,
-        quietAfterCommands = { quietAfterCommands }
+        quietAfterCommands = { quietAfterCommands },
+        interruptsRun = interruptsRun
     )
 
     /** What is played when [reply] is the answer to [request], and whether the assistant listens again. */
@@ -80,6 +84,78 @@ class VoicePipelineTest {
         assertEquals("reply" to false, replyTo("Hány óra van?", "11:42"))
         assertEquals("reply" to true, replyTo("Kapcsold fel.", "Melyik lámpát?", followUp = true))
         assertEquals("reply" to true, replyTo("Kapcsold fel.", "Felkapcsoltam a lámpát", followUp = true))
+    }
+
+    private suspend fun VoicePipeline.handle(type: VoiceAssistantEvent) =
+        handleEvent(voiceAssistantEventResponse { eventType = type })
+
+    @Test
+    fun should_give_up_if_home_assistant_does_not_answer() = runTest {
+        val states = mutableListOf<EspHomeState>()
+        var ended = 0
+        val pipeline = createPipeline(stateChanged = { states += it }, ended = { ended++ })
+        pipeline.start()
+        advanceUntilIdle()
+
+        assertEquals(1, ended)
+        assertTrue(states[1] is VoiceError)
+        assertEquals(Connected, states.last())
+    }
+
+    @Test
+    fun should_not_give_up_once_home_assistant_has_answered() = runTest {
+        var ended = 0
+        val pipeline = createPipeline(ended = { ended++ })
+        pipeline.start()
+        pipeline.handle(VoiceAssistantEvent.VOICE_ASSISTANT_RUN_START)
+        advanceUntilIdle()
+
+        assertEquals(0, ended)
+        assertEquals(Listening, pipeline.state)
+    }
+
+    @Test
+    fun should_end_once_after_an_error_and_only_after_its_sound() = runTest {
+        var ended = 0
+        var soundFinished: () -> Unit = {}
+        val pipeline = createPipeline(
+            voiceOutput = object : StubVoiceOutput() {
+                override suspend fun playErrorSound(onCompletion: () -> Unit) {
+                    soundFinished = onCompletion
+                }
+            },
+            ended = { ended++ }
+        )
+        pipeline.handle(VoiceAssistantEvent.VOICE_ASSISTANT_RUN_START)
+        pipeline.handle(VoiceAssistantEvent.VOICE_ASSISTANT_ERROR)
+        pipeline.handle(VoiceAssistantEvent.VOICE_ASSISTANT_RUN_END)
+        advanceUntilIdle()
+        assertEquals(0, ended)
+
+        soundFinished()
+        advanceUntilIdle()
+        pipeline.handle(VoiceAssistantEvent.VOICE_ASSISTANT_RUN_END)
+        assertEquals(1, ended)
+    }
+
+    @Test
+    fun should_keep_the_first_words_when_the_interrupted_run_ends_late() = runTest {
+        val sentMessages = mutableListOf<MessageLite>()
+        var ended = 0
+        val pipeline = createPipeline(
+            sendMessage = { sentMessages.add(it) }, ended = { ended++ }, interruptsRun = true
+        )
+        pipeline.start()
+        pipeline.processMicAudio(ByteString.copyFromUtf8("first"))
+        pipeline.handle(VoiceAssistantEvent.VOICE_ASSISTANT_RUN_END)
+        pipeline.handle(VoiceAssistantEvent.VOICE_ASSISTANT_RUN_START)
+        pipeline.processMicAudio(ByteString.copyFromUtf8("second"))
+
+        assertEquals(0, ended)
+        assertEquals(
+            listOf("first", "second"),
+            sentMessages.filterIsInstance<VoiceAssistantAudio>().map { it.data.toStringUtf8() }
+        )
     }
 
     @Test

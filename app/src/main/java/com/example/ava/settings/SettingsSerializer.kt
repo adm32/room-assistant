@@ -21,7 +21,11 @@ fun <T> defaultCorruptionHandler(default: T) = ReplaceFileCorruptionHandler { ex
 @OptIn(ExperimentalSerializationApi::class)
 class SettingsSerializer<T>(val serializer: KSerializer<T>, override val defaultValue: T) :
     Serializer<T> {
-    val json = Json { ignoreUnknownKeys = true }
+    val json = Json {
+        ignoreUnknownKeys = true
+        // Only resets a setting with a value of a newer version, not all of them
+        coerceInputValues = true
+    }
     override suspend fun readFrom(input: InputStream): T =
         try {
             json.decodeFromStream(

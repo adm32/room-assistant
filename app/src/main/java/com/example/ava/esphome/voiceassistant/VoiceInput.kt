@@ -8,6 +8,7 @@ import com.example.ava.wakewords.models.WakeWordWithId
 import com.google.protobuf.ByteString
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
@@ -17,8 +18,13 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.isActive
+import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.seconds
+
+private val MICROPHONE_RETRY_DELAY = 2.seconds
 
 sealed class AudioResult {
     data class Audio(val audio: ByteString) : AudioResult()
@@ -145,6 +151,11 @@ class VoiceInputImpl(
             }.onCompletion {
                 microphone.stop()
                 wakeWord.clearWakeWords()
+            }.retryWhen { error, _ ->
+                // Android can take the microphone away at any time, for example for a call
+                Timber.e(error, "Microphone failed, trying again")
+                delay(MICROPHONE_RETRY_DELAY)
+                true
             }.flowOn(dispatcher)
         }
     }

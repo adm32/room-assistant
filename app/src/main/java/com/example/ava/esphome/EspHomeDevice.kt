@@ -22,6 +22,7 @@ import com.example.esphomeproto.api.SubscribeLogsResponse
 import com.example.esphomeproto.api.SubscribeStatesRequest
 import com.example.esphomeproto.api.SubscribeVoiceAssistantRequest
 import com.example.esphomeproto.api.VoiceAssistantAnnounceRequest
+import com.example.esphomeproto.api.VoiceAssistantAudio
 import com.example.esphomeproto.api.VoiceAssistantConfigurationRequest
 import com.example.esphomeproto.api.VoiceAssistantEventResponse
 import com.example.esphomeproto.api.VoiceAssistantSetConfiguration
@@ -177,14 +178,10 @@ class EspHomeDevice(
     }
 
     private suspend fun sendMessage(message: MessageLite) {
-        // Don't log sending a log response, it will trigger
-        // another log response causing an infinite loop
-        if (message !is SubscribeLogsResponse) {
+        // Don't log sending a log response, it will trigger another log response causing an
+        // infinite loop. Audio is sent many times a second.
+        if (message !is SubscribeLogsResponse && message !is VoiceAssistantAudio)
             Timber.d("Sending message: ${message.javaClass.simpleName} $message")
-        } else {
-            server.sendMessage(message)
-            return
-        }
         server.sendMessage(message)
     }
 

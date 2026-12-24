@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -71,6 +72,28 @@ class VoiceInputTest {
         job.cancelAndJoin()
 
         assertTrue(microphoneStopped)
+    }
+
+    @Test
+    fun should_start_the_microphone_again_after_an_error() = runTest {
+        var starts = 0
+        val voiceInput = createVoiceInput(
+            microphone = object : StubMicrophone() {
+                override fun start() {
+                    starts++
+                }
+
+                override fun read(): ByteBuffer {
+                    check(starts > 1) { "The microphone is gone" }
+                    return super.read()
+                }
+            },
+            availableWakeWords = listOf(stubWakeWordWithId(id = "wake", wakeWord = "wake")),
+            dispatcher = StandardTestDispatcher(testScheduler)
+        )
+
+        assertTrue(voiceInput.start().first() is AudioResult.WakeDetected)
+        assertEquals(2, starts)
     }
 
     @Test

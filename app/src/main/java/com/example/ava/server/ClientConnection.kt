@@ -2,31 +2,63 @@ package com.example.ava.server
 
 import com.example.esphomeproto.AsynchronousCodedChannel
 import com.google.protobuf.MessageLite
+import com.example.esphomeproto.api.pingRequest
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import java.io.IOException
 import java.nio.channels.AsynchronousSocketChannel
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
-class ClientConnection(socket: AsynchronousSocketChannel) : AutoCloseable {
+class ClientConnection(
+    socket: AsynchronousSocketChannel,
+    private val pingAfter: Duration = 40.seconds,
+    private val closeAfter: Duration = 90.seconds
+) : AutoCloseable {
     private val isClosed = AtomicBoolean(false)
     private val channel = AsynchronousCodedChannel(socket)
     private val sendMutex = Mutex()
 
+    @Volatile
+    private var lastMessage = TimeSource.Monotonic.markNow()
+
     fun readMessages() =
         flow {
             while (true) {
-                emit(channel.readMessage())
+                val message = channel.readMessage()
+                lastMessage = TimeSource.Monotonic.markNow()
+                emit(message)
             }
         }.catch {
-            if (it !is IOException) throw it
-            // Exception is expected if client was manually closed
+            // Exception is expected if client was manually closed. Anything can be sent to an open
+            // port, so data that isn't understood only ends this connection.
             if (!isClosed.get())
                 Timber.e(it, "Error reading from socket")
         }
+
+    /**
+     * Closes the connection if nothing was received for a while, for example because the client
+     * lost its power. Home Assistant couldn't connect again as long as the old connection is open.
+     */
+    suspend fun closeWhenSilent() = coroutineScope {
+        while (true) {
+            val silence = lastMessage.elapsedNow()
+            if (silence >= closeAfter) break
+            // Not awaited, sending gets stuck if the client is gone
+            if (silence >= pingAfter) launch { sendMessage(pingRequest { }) }
+            delay(pingAfter / 4)
+        }
+        Timber.w("Nothing received for $closeAfter, closing the connection")
+        close()
+    }
 
     suspend fun sendMessage(message: MessageLite) {
         // Multiple send requests are not allowed at the same time so hold the lock until the send is complete

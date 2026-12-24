@@ -168,12 +168,7 @@ class VoiceAssistant(
                 _pendingTimers.update { it - timer.id }
                 _ringingTimer.update { timer }
 
-                if (wasNotRinging) {
-                    voiceOutput.duck()
-                    voiceOutput.playTimerFinishedSound { repeat ->
-                        scope.launch { onTimerSoundFinished(repeat) }
-                    }
-                }
+                if (wasNotRinging) playTimerSound()
             }
 
             VoiceAssistantTimerEvent.UNRECOGNIZED -> {}
@@ -239,8 +234,9 @@ class VoiceAssistant(
         if (pipeline?.state == Listening) return
 
         Timber.d("Wake assistant")
+        val interruptsRun = pipeline?.isRunning == true
         resetState()
-        pipeline = createPipeline()
+        pipeline = createPipeline(interruptsRun)
         if (!isContinueConversation) {
             voiceOutput.duck()
             // Start streaming audio only after the wake sound has finished
@@ -252,7 +248,7 @@ class VoiceAssistant(
         }
     }
 
-    private fun createPipeline() = VoicePipeline(
+    private fun createPipeline(interruptsRun: Boolean) = VoicePipeline(
         scope = scope,
         voiceOutput = voiceOutput,
         sendMessage = { subscription.emit(it) },
@@ -262,7 +258,8 @@ class VoiceAssistant(
         },
         stateChanged = { _state.value = it },
         ended = { onTtsFinished(it) },
-        quietAfterCommands = quietAfterCommands
+        quietAfterCommands = quietAfterCommands,
+        interruptsRun = interruptsRun
     )
 
     private suspend fun doStopAssistant() {
@@ -290,8 +287,20 @@ class VoiceAssistant(
         if (continueConversation) {
             Timber.d("Continuing conversation")
             doWakeAssistant(isContinueConversation = true)
+        } else if (isRinging) {
+            // The timer finished in the meantime, its sound may have been stopped with the reply
+            playTimerSound()
         } else {
+            // Lets other apps play at their normal volume again, also if nothing was spoken
+            voiceOutput.stopTTS()
             voiceOutput.unDuck()
+        }
+    }
+
+    private suspend fun playTimerSound() {
+        voiceOutput.duck()
+        voiceOutput.playTimerFinishedSound { repeat ->
+            scope.launch { onTimerSoundFinished(repeat) }
         }
     }
 

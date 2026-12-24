@@ -20,6 +20,9 @@ const val DEFAULT_SAMPLE_RATE_IN_HZ = 16000
 const val DEFAULT_CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
 const val DEFAULT_AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
 
+private const val BYTES_PER_SAMPLE = 2
+private const val BUFFERED_SECONDS = 2
+
 fun audioRecordMicrophoneFlow(
     audioManager: AudioManager,
     audioSource: Flow<Int> = flowOf(DEFAULT_AUDIO_SOURCE),
@@ -63,7 +66,8 @@ class AudioRecordMicrophone(
             sampleRateInHz,
             channelConfig,
             audioFormat,
-            bufferSize * 2
+            // Sound is lost if it isn't read in time, for example while the phone is busy
+            maxOf(bufferSize * 2, sampleRateInHz * BYTES_PER_SAMPLE * BUFFERED_SECONDS)
         ).apply {
             check(state == AudioRecord.STATE_INITIALIZED) { "Failed to initialize AudioRecord" }
             Timber.d("Starting microphone")

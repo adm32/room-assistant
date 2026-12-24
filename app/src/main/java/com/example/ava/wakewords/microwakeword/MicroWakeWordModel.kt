@@ -1,20 +1,22 @@
 package com.example.ava.wakewords.microwakeword
 
 import org.tensorflow.lite.Interpreter
-import timber.log.Timber
 import java.nio.ByteBuffer
 
 class MicroWakeWordModel(
     val id: String,
     model: ByteBuffer,
-    private val probabilityCutoff: Float,
-    private val slidingWindowSize: Int
+    probabilityCutoff: Float,
+    slidingWindowSize: Int
 ) : AutoCloseable {
     private val interpreter: Interpreter = Interpreter(model)
     private val inputTensorBuffer: TensorBuffer
     private val outputScale: Float
     private val outputZeroPoint: Int
-    private val probabilities = ArrayDeque<Float>(slidingWindowSize)
+    private val trigger = WakeWordTrigger(probabilityCutoff, slidingWindowSize)
+
+    /** See [WakeWordTrigger.lastScore]. */
+    val lastScore get() = trigger.lastScore
 
     init {
         interpreter.allocateTensors()
@@ -45,7 +47,7 @@ class MicroWakeWordModel(
 
         val probability = getWakeWordProbability(inputTensorBuffer.getTensor())
         inputTensorBuffer.clear()
-        return isWakeWordDetected(probability)
+        return trigger.add(probability)
     }
 
     private fun getWakeWordProbability(input: ByteBuffer): Float {
@@ -53,16 +55,6 @@ class MicroWakeWordModel(
         interpreter.run(input, output)
         val probability = (output[0][0].toUByte().toFloat() - outputZeroPoint) * outputScale
         return probability
-    }
-
-    private fun isWakeWordDetected(probability: Float): Boolean {
-        if (probability > 0.3)
-            Timber.d("Probability: $probability")
-
-        if (probabilities.size == slidingWindowSize)
-            probabilities.removeFirst()
-        probabilities.add(probability)
-        return probabilities.size == slidingWindowSize && probabilities.average() > probabilityCutoff
     }
 
     override fun close() {

@@ -4,6 +4,7 @@ import com.example.ava.utils.acceptAsync
 import com.google.protobuf.MessageLite
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.net.InetSocketAddress
@@ -48,7 +50,10 @@ interface Server : AutoCloseable {
     suspend fun sendMessage(message: MessageLite)
 }
 
-class ServerImpl(private val dispatcher: CoroutineDispatcher = Dispatchers.IO) : Server {
+class ServerImpl(
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val connect: (AsynchronousSocketChannel) -> ClientConnection = { ClientConnection(it) }
+) : Server {
     private val serverRef = AtomicReference<AsynchronousServerSocketChannel?>(null)
     private val connection = MutableStateFlow<ClientConnection?>(null)
     override val isConnected = connection.map { it != null }
@@ -86,9 +91,15 @@ class ServerImpl(private val dispatcher: CoroutineDispatcher = Dispatchers.IO) :
     }
 
     private fun connectClient(socket: AsynchronousSocketChannel): Flow<MessageLite> {
-        val client = ClientConnection(socket)
+        val client = connect(socket)
         connection.getAndUpdate { client }?.close()
-        return client.readMessages().onCompletion {
+        return flow {
+            coroutineScope {
+                val watchdog = launch { client.closeWhenSilent() }
+                client.readMessages().collect { emit(it) }
+                watchdog.cancel()
+            }
+        }.onCompletion {
             disconnectClient(client)
         }
     }
