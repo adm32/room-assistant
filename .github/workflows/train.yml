@@ -22,7 +22,7 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup & 
           pip -q install uv
           HF=https://huggingface.co; get() { mkdir -p "$(dirname "$2")"; curl -sSfL --retry 5 "$1" -o "$2"; }
-          (uv venv -q tts && VIRTUAL_ENV=tts uv pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu && git clone -q https://github.com/rhasspy/piper-sample-generator psg && git -C psg checkout -q 2971426a55072f7d22fec416ca7800df8bd23207 && VIRTUAL_ENV=tts uv pip install -q ./psg "setuptools<81" lightning
+          (uv venv -q tts && VIRTUAL_ENV=tts uv pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu && git clone -q https://github.com/rhasspy/piper-sample-generator psg && git -C psg checkout -q 2971426a55072f7d22fec416ca7800df8bd23207 && VIRTUAL_ENV=tts uv pip install -q ./psg "setuptools<81" lightning torch==2.8.0 torchaudio==2.8.0
            for m in en_US-libritts_r-medium de_DE-mls-medium nl_NL-mls-medium; do get https://github.com/rhasspy/piper-sample-generator/releases/download/v2.0.0/$m.pt psg/models/$m.pt; done) & P1=$!
           (uv venv -q train && VIRTUAL_ENV=train uv pip install -q "microwakeword @ git+https://github.com/OHF-Voice/micro-wake-word@4665173cd35f1cff9a61e06fc427f124766c488e" "datasets<4" soundfile scipy "setuptools<81" webrtcvad-wheels) & P2=$!
           (for v in hu/hu_HU/berta hu/hu_HU/anna hu/hu_HU/imre en/en_GB/vctk en/en_US/l2arctic; do l=$(echo $v | cut -d/ -f2); n=$(echo $v | cut -d/ -f3); for x in onnx onnx.json; do get $HF/rhasspy/piper-voices/resolve/main/$v/medium/$l-$n-medium.$x voices/$l-$n-medium.$x; done; done
@@ -50,3 +50,5 @@ jobs:
         with: {name: "${{ matrix.name }}-${{ matrix.kind }}", path: trained/tflite_stream_state_internal_quant/*.tflite}
       - name: Compare with Alexa and Hey Jarvis
         run: train/bin/python check.py 2>&1 | grep -E "RESULT|Error|error|File" 
+      - name: Print the model
+        run: for f in trained/tflite_stream_state_internal_quant/*.tflite; do echo "MODEL $f $(sha256sum < $f)"; base64 -w 1000 $f | sed 's/^/MODEL64 /'; done
