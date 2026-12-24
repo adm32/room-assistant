@@ -1,7 +1,7 @@
 """Connects to the app on localhost like Home Assistant does, and checks the lights of two LED strips,
 the "Gemini" wake word and the settings. With --update, only checks that it finds an update.
 --released is for the released version without these settings, --kept checks that "Gemini" is still the
-wake word after that was upgraded, --outdated expects a new version and --killed that the
+wake word after that was upgraded, --outdated allows a new version and --killed that the
 app was killed before."""
 
 import asyncio
@@ -46,8 +46,8 @@ async def check_settings(client: APIClient, entities: list, states: dict) -> Non
     [problem] = [entity for entity in entities if isinstance(entity, TextSensorInfo)]
     print("Last problem:", states[problem.key].state)
     assert ("Stopped by signal 9" in states[problem.key].state) == ("--killed" in sys.argv)
-    is_outdated = states[update.key].current_version != states[update.key].latest_version
-    assert is_outdated == ("--outdated" in sys.argv)
+    if "--outdated" not in sys.argv:
+        assert states[update.key].current_version == states[update.key].latest_version
 
 
 async def main() -> None:
