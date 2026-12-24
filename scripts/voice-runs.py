@@ -160,6 +160,8 @@ async def main() -> None:
             home.finished.get_nowait()
         await home.wait("the end of the answer after that", home.finished.get(), 15)
 
+    for light in home.lights:
+        home.client.light_command(light, state=False)
     await asyncio.sleep(2)
     if home.dropped.is_set():
         raise SystemExit("The app dropped the connection at the end")

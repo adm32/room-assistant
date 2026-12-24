@@ -38,8 +38,17 @@ class LastProblem @Inject constructor(@param:ApplicationContext private val cont
         }.onFailure { Timber.w(it, "Can't read why the app stopped") }
         val default = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { file.writeText("${now(System.currentTimeMillis())}: ${describe(error)}") }
+            record(error)
             default?.uncaughtException(thread, error)
+        }
+    }
+
+    fun record(error: Throwable) {
+        Timber.e(error, "Unexpected error")
+        runCatching {
+            val text = "${now(System.currentTimeMillis())}: ${describe(error)}"
+            _text.value = text
+            file.writeText(text)
         }
     }
 

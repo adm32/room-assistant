@@ -8,6 +8,7 @@ import android.os.IBinder
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
+import com.example.ava.diagnostics.LastProblem
 import com.example.ava.esphome.Connected
 import com.example.ava.esphome.Disconnected
 import com.example.ava.esphome.EspHomeDevice
@@ -24,8 +25,10 @@ import com.example.ava.utils.setTrustAllSSLCertificates
 import com.example.ava.utils.translate
 import com.example.ava.wakelocks.WifiWakeLock
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
@@ -52,10 +55,14 @@ class VoiceSatelliteService() : LifecycleService() {
     @Inject
     lateinit var updates: Updates
 
+    @Inject
+    lateinit var lastProblem: LastProblem
+
     private val wifiWakeLock = WifiWakeLock()
     private var voiceSatelliteNsd = AtomicReference<NsdRegistration?>(null)
     private val _voiceSatellite = MutableStateFlow<EspHomeDevice?>(null)
     private var isStarting = false
+    private var satelliteJob: Job? = null
 
     val voiceSatelliteState = _voiceSatellite.flatMapLatest {
         it?.voiceAssistant?.state ?: flowOf(Stopped)
@@ -74,6 +81,7 @@ class VoiceSatelliteService() : LifecycleService() {
         val satellite = _voiceSatellite.getAndUpdate { null }
         if (satellite != null) {
             Timber.d("Stopping voice satellite")
+            satelliteJob?.cancel()
             satellite.close()
             voiceSatelliteNsd.getAndSet(null)?.unregister(this)
             wifiWakeLock.release()
@@ -125,15 +133,29 @@ class VoiceSatelliteService() : LifecycleService() {
                 )
                 satelliteSettingsStore.ensureMacAddressIsSet()
                 val settings = satelliteSettingsStore.get()
-                _voiceSatellite.value =
-                    deviceBuilder.buildVoiceSatellite(lifecycleScope.coroutineContext)
-                        .apply { start() }
+                _voiceSatellite.value = startSatellite()
                 voiceSatelliteNsd.set(registerVoiceSatelliteNsd(settings))
                 wifiWakeLock.acquire()
                 isStarting = false
             }
         }
         return super.onStartCommand(intent, flags, startId)
+    }
+
+    /** Returns the first one, [_voiceSatellite] gets the ones after an error. */
+    @androidx.annotation.RequiresPermission(android.Manifest.permission.RECORD_AUDIO)
+    private suspend fun startSatellite(): EspHomeDevice {
+        val first = CompletableDeferred<EspHomeDevice>()
+        satelliteJob?.cancel()
+        satelliteJob = lifecycleScope.launch {
+            keepRunning(lifecycleScope.coroutineContext, lastProblem::record) { context ->
+                deviceBuilder.buildVoiceSatellite(context).apply {
+                    start()
+                    if (!first.complete(this)) _voiceSatellite.value = this
+                }
+            }
+        }
+        return first.await()
     }
 
     fun startNetworkSettingsObserver() = satelliteSettingsStore.trustAllSSLCerts.onEach {
