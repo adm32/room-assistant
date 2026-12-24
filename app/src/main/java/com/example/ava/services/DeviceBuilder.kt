@@ -11,6 +11,7 @@ import com.example.ava.esphome.android.logger.TimberLogger
 import com.example.ava.esphome.android.mediaplayer.media3MediaPlayer
 import com.example.ava.esphome.android.microphone.audioRecordMicrophoneFlow
 import com.example.ava.esphome.android.wakeword.MicroWakeWord
+import com.example.ava.esphome.entities.ButtonEntity
 import com.example.ava.esphome.entities.LightEntity
 import com.example.ava.esphome.entities.MediaPlayerEntity
 import com.example.ava.esphome.entities.SwitchEntity
@@ -29,6 +30,8 @@ import com.example.ava.settings.PlayerSettingsStore
 import com.example.ava.settings.VoiceSatelliteSettingsStore
 import com.example.ava.settings.availableStopWords
 import com.example.ava.settings.availableWakeWords
+import com.example.ava.tv.InfraredSender
+import com.example.ava.tv.SamsungKey
 import com.example.esphomeproto.api.VoiceAssistantFeature
 import com.example.esphomeproto.api.deviceInfoResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -96,7 +99,8 @@ class DeviceBuilder @Inject constructor(
                     objectId = "repeat_timer_sound",
                     getState = playerSettingsStore.repeatTimerFinishedSound
                 ) { playerSettingsStore.repeatTimerFinishedSound.set(it) }
-            ) + ledSettingsStore.get().strips.mapNotNull { it.toLightEntity(coroutineContext) }
+            ) + ledSettingsStore.get().strips.mapNotNull { it.toLightEntity(coroutineContext) } +
+                    tvButtons()
         )
     }
 
@@ -116,6 +120,20 @@ class DeviceBuilder @Inject constructor(
             setState = { strip.set(it) },
             onClose = { strip.close() }
         )
+    }
+
+    /** The keys of a Samsung TV remote, if the phone has an infrared sender. */
+    private fun tvButtons(): List<ButtonEntity> {
+        val sender = InfraredSender.find(context) ?: return emptyList()
+        return SamsungKey.entries.map {
+            ButtonEntity(
+                key = 1000 + it.ordinal, // Leaves room for LED strips
+                name = it.title,
+                objectId = it.title.lowercase().replace(' ', '_'),
+                icon = it.icon,
+                onPress = { sender.press(it) }
+            )
+        }
     }
 
     private fun MicrophoneSettingsStore.toVoiceInput() = VoiceInputImpl(

@@ -3,7 +3,7 @@
 import asyncio
 import time
 
-from aioesphomeapi import APIClient, LightInfo
+from aioesphomeapi import APIClient, ButtonInfo, LightInfo
 
 TIMEOUT = 90
 
@@ -29,6 +29,8 @@ async def main() -> None:
     print(info.name, [entity.name for entity in entities])
     lights = [entity for entity in entities if isinstance(entity, LightInfo)]
     assert [light.name for light in lights] == ["LED Strip", "LED Strip 2"]
+    # The TV remote's buttons need an infrared sender, which emulators don't have
+    assert not [entity for entity in entities if isinstance(entity, ButtonInfo)]
 
     states = {}
     client.subscribe_states(lambda state: states.update({state.key: state}))

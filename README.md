@@ -6,6 +6,8 @@ Turns an old Android phone into an always-on voice assistant for one room, conne
 
 - **LED strips:** controls cheap Bluetooth LED strips near the phone and shows them in Home Assistant
   as a light with on/off, colour and brightness. No separate Bluetooth bridge is needed.
+- **TV remote:** controls a Samsung TV with the phone's infrared sender, if it has one, for example
+  volume and mute.
 - **Restarting by itself** after a reboot, or if Android stops the app.
 
 Wake words are detected on the phone. After the wake word, your speech goes to your Home Assistant,
@@ -41,13 +43,21 @@ Supported are strips with a Bluetooth name that starts with `ELK-BLE`, `ELK-BTC`
 `ELK-LAMPL`, `MELK`, `LEDBLE`, `LED-`, `JACKYLED` or `XROCKER`. They usually come with the apps Lotus
 Lantern, duoCo Strip or similar. The app also lists the names of strips it doesn't support.
 
+## TV remote
+
+If your phone has an infrared sender, like many Xiaomi phones, Home Assistant shows buttons for a
+Samsung TV: power, volume, mute, source and channel. There is nothing to set up in the app, but the
+phone must be in the same room, with its top edge towards the TV. Use the buttons in automations, for
+example one that presses **TV Volume Up** when you say "turn up the TV". Other brands aren't
+supported.
+
 ## Development
 
 GitHub builds and tests every push, including on an emulator that kills the app and reboots, see
 `scripts/device-test.sh`. Pushing a tag like `v1.2.3` also publishes a release.
 
 The original documentation is in [docs/AVA.md](docs/AVA.md). Our additions are mostly in `leds/`,
-`esphome/entities/LightEntity.kt` and `services/RestartHelper.kt`, all under
+`tv/`, `esphome/entities/` and `services/RestartHelper.kt`, all under
 `app/src/main/java/com/example/ava/`.
 
 ## License
