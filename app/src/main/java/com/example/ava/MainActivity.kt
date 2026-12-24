@@ -12,6 +12,7 @@ import androidx.compose.runtime.DisposableEffect
 import com.example.ava.permissions.VOICE_SATELLITE_PERMISSIONS
 import com.example.ava.services.EXTRA_START_SATELLITE
 import com.example.ava.ui.MainNavHost
+import com.example.ava.ui.UpdateQuestion
 import com.example.ava.ui.services.ServiceViewModel
 import com.example.ava.ui.services.rememberLaunchWithMultiplePermissions
 import com.example.ava.ui.theme.AvaTheme
@@ -35,6 +36,7 @@ class MainActivity : ComponentActivity() {
             AvaTheme {
                 OnCreate()
                 MainNavHost()
+                UpdateQuestion()
             }
         }
     }

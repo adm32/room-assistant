@@ -39,7 +39,7 @@ Needs Android 8 or newer.
 
 ## Updates
 
-In **Settings > Updates**, allow installing updates once. After that, the phone looks on this GitHub
+The app asks once whether it may update itself, also under **Settings > Updates**. After that, the phone looks on this GitHub
 page twice a day and installs new versions by itself while nobody uses the assistant. Better versions
 of the "Gemini" wake word arrive the same way, and don't need that permission. Turn off **Automatic
 updates** to stop both. Android only installs versions that are signed with the same key.
@@ -85,7 +85,7 @@ supported.
 
 ## Development
 
-GitHub builds and tests every push, including on an emulator that kills the app and reboots, see
+GitHub builds and tests every push, including on an emulator that kills the app, reboots and updates it, see
 `scripts/device-test.sh`. Pushing a tag like `v1.2.3` also publishes a release, which phones then install.
 Versions below 1 are published as pre-releases, which phones ignore.
 

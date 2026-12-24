@@ -1,5 +1,7 @@
 """Connects to the app on localhost like Home Assistant does, and checks the lights of two LED strips,
-the "Gemini" wake word and the settings. With --update, only checks that it finds an update."""
+the "Gemini" wake word and the settings. With --update, only checks that it finds an update.
+--released is for the released version without these settings, --kept checks that "Gemini" is still the
+wake word after that was upgraded."""
 
 import asyncio
 import sys
@@ -28,6 +30,20 @@ async def ignore(*_) -> None:
     pass
 
 
+async def check_settings(client: APIClient, entities: list, states: dict) -> None:
+    """The settings can be changed without touching the phone."""
+    selects = {entity.name: entity for entity in entities if isinstance(entity, SelectInfo)}
+    print("Settings:", {name: states[entity.key].state for name, entity in selects.items()})
+    assert list(selects) == ["Wake Word Sensitivity", "Microphone Mode"]
+    for name, option in (("Wake Word Sensitivity", "Very high"), ("Microphone Mode", "Camcorder"),
+                         ("Wake Word Sensitivity", "High"), ("Microphone Mode", "Voice Recognition")):
+        client.select_command(selects[name].key, option)
+        await asyncio.sleep(2)
+        assert states[selects[name].key].state == option
+    [update] = [entity for entity in entities if isinstance(entity, UpdateInfo)]
+    assert states[update.key].current_version == states[update.key].latest_version
+
+
 async def main() -> None:
     client = await connect()
     info = await client.device_info()
@@ -49,23 +65,16 @@ async def main() -> None:
     assert states[second].state and states[second].brightness == 0.5
     assert (states[second].red, states[second].green, states[second].blue) == (1.0, 0.0, 0.0)
 
-    # The settings can be changed without touching the phone
-    selects = {entity.name: entity for entity in entities if isinstance(entity, SelectInfo)}
-    print("Settings:", {name: states[entity.key].state for name, entity in selects.items()})
-    assert list(selects) == ["Wake Word Sensitivity", "Microphone Mode"]
-    for name, option in (("Wake Word Sensitivity", "Very high"), ("Microphone Mode", "Camcorder"),
-                         ("Wake Word Sensitivity", "High"), ("Microphone Mode", "Voice Recognition")):
-        client.select_command(selects[name].key, option)
-        await asyncio.sleep(2)
-        assert states[selects[name].key].state == option
-    [update] = [entity for entity in entities if isinstance(entity, UpdateInfo)]
-    assert states[update.key].current_version == states[update.key].latest_version
+    if "--released" not in sys.argv:
+        await check_settings(client, entities, states)
 
     # Switching to "Gemini" makes the app load the model that was trained for it
     client.subscribe_voice_assistant(handle_start=ignore, handle_stop=ignore)  # The app only answers after this
     voice = await client.get_voice_assistant_configuration(10)
     print("Wake words:", [word.wake_word for word in voice.available_wake_words], voice.active_wake_words)
     assert "gemini" in [word.id for word in voice.available_wake_words]
+    if "--kept" in sys.argv:
+        assert list(voice.active_wake_words) == ["gemini"]
     await client.set_voice_assistant_configuration(["gemini"])
     await asyncio.sleep(5)
     voice = await client.get_voice_assistant_configuration(10)

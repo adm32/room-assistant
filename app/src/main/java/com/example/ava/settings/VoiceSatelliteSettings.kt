@@ -30,6 +30,7 @@ data class VoiceSatelliteSettings(
     val autoStart: Boolean = false,
     val trustAllSSLCerts: Boolean = false,
     val autoUpdate: Boolean = true,
+    val askedForUpdates: Boolean = false,
 )
 
 private val DEFAULT = VoiceSatelliteSettings()
@@ -84,6 +85,12 @@ interface VoiceSatelliteSettingsStore : SettingsStore<VoiceSatelliteSettings> {
      */
     val autoUpdate: SettingState<Boolean>
         get() = setting(get = { autoUpdate }, set = { copy(autoUpdate = it) })
+
+    /**
+     * Whether the user was asked to allow the app to install updates.
+     */
+    val askedForUpdates: SettingState<Boolean>
+        get() = setting(get = { askedForUpdates }, set = { copy(askedForUpdates = it) })
 
     /**
      * Ensures that a mac address has been generated and persisted.

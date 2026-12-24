@@ -22,6 +22,7 @@ class MicroWakeWordTest {
         val instrumentationContext = InstrumentationRegistry.getInstrumentation().context
         val detector = runBlocking { createDetector(instrumentationContext, "okay_nabu") }
 
+        detector.detect(silence())
         val detections = detector.detect(loadWav(instrumentationContext, "wakeWords/okay_nabu.wav"))
 
         assert(detections.size == 1)
@@ -33,6 +34,7 @@ class MicroWakeWordTest {
         val instrumentationContext = InstrumentationRegistry.getInstrumentation().context
         val detector = runBlocking { createDetector(instrumentationContext, "computer") }
 
+        detector.detect(silence())
         val result = detector.detect(loadWav(instrumentationContext, "wakeWords/computer.wav"))
 
         assert(result.size == 1)
@@ -46,6 +48,9 @@ class MicroWakeWordTest {
         assert(wakeWord != null)
         return MicroWakeWord().apply { setWakeWords(listOf(wakeWord!!)) }
     }
+
+    /** Two seconds, because results of the first one are ignored. */
+    private fun silence() = ByteBuffer.allocateDirect(2 * 32_000)
 
     fun loadWav(context: Context, name: String): ByteBuffer {
         val fd = context.assets.openFd(name)

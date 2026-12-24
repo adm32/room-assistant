@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs the app on a rooted emulator and checks it the way Home Assistant uses it, then checks that
-# it comes back by itself. Usage: device-test.sh app.apk kill|reboot|update
+# it comes back by itself. Usage: device-test.sh app.apk kill|reboot|update|upgrade
 # For update, old-app/ has an old version of the app that looks for updates on port 8000 of this
-# computer, and update.json is next to app.apk.
+# computer, and update.json is next to app.apk. For upgrade, it has the released version.
 # Needs adb and the Python package aioesphomeapi. Leaves screenshots and logs in device-test/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -40,7 +40,7 @@ tap() { # Taps the first element with an attribute that matches, like 'text="Set
 check() { # Waits until the app answers like Home Assistant expects, and is allowed to keep running
   local name=$1
   adb forward tcp:6053 tcp:6053 > /dev/null
-  python3 scripts/check-device.py
+  python3 scripts/check-device.py "${@:2}"
   adb shell dumpsys activity services "$APP" > "$OUT/services-$name.txt"
   adb shell dumpsys audio > "$OUT/audio-$name.txt"
   adb shell cmd appops get "$APP" RECORD_AUDIO | tee "$OUT/microphone-$name.txt"
@@ -56,7 +56,11 @@ check() { # Waits until the app answers like Home Assistant expects, and is allo
 adb root > /dev/null && sleep 3 && adb wait-for-device
 adb shell settings put global hide_error_dialogs 1 # Other apps on slow emulators freeze at times
 INSTALLED=$APK
-if [ "$SCENARIO" = update ]; then INSTALLED=$(ls old-app/*.apk); fi
+CHECK=""
+case $SCENARIO in
+  update) INSTALLED=$(ls old-app/*.apk) ;;
+  upgrade) INSTALLED=$(ls old-app/*.apk) && CHECK=--released ;;
+esac
 adb install -r "$INSTALLED"
 for permission in RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_CONNECT; do
   adb shell pm grant "$APP" "android.permission.$permission"
@@ -66,6 +70,11 @@ adb shell cmd appops write-settings
 
 echo "== Turn on autostart and open the LED screen"
 adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
+if [ "$SCENARIO" != upgrade ]; then
+  sleep 3
+  adb exec-out screencap -p > "$OUT/question.png"
+  tap 'text="Not now"' # It asks to update itself
+fi
 tap 'text="Settings"|content-desc="Settings"'
 tap 'checkable="true"' # Autostart is the first switch
 adb exec-out screencap -p > "$OUT/settings.png"
@@ -82,7 +91,8 @@ LEDS=$(python3 -c 'import json; print(json.dumps({"strips": [
 adb shell "echo '$LEDS' > $DATA/led_settings.json &&
   chown \$(stat -c %u:%g $DATA) $DATA/led_settings.json && restorecon $DATA/led_settings.json"
 adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
-check start
+# shellcheck disable=SC2086
+check start $CHECK
 
 echo "== Come back by itself: $SCENARIO"
 case $SCENARIO in
@@ -113,6 +123,8 @@ PYTHON
     sleep 1
     python3 scripts/check-device.py --update
     adb shell appops set "$APP" REQUEST_INSTALL_PACKAGES allow
+    sleep 5
+    check after-allowing # Android stops some apps when this is allowed
     adb shell am force-stop "$APP"
     adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
     for _ in $(seq 45); do
@@ -124,6 +136,11 @@ PYTHON
     check after-update
     adb shell cat "/data/data/$APP/files/wakeWords/gemini.json" | tee "$OUT/wake-word.json" && echo
     grep -qE '"version": ?99' "$OUT/wake-word.json"
+    ;;
+  upgrade)
+    # Like someone who installs the new version by hand and does nothing else
+    adb install -r "$APK"
+    check after-upgrade --kept
     ;;
 esac
 echo "All checks passed"

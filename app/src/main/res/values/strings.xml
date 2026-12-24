@@ -73,6 +73,10 @@
     <string name="description_trust_all_ssl_certs">Allow connections using untrusted self-signed certificates</string>
 
     <string name="label_updates">Updates</string>
+    <string name="question_updates">Let the app update itself?</string>
+    <string name="description_question_updates">Turn on the switch on the next screen once, and you never have to install a new version by hand again.</string>
+    <string name="label_allow">Allow</string>
+    <string name="label_not_now">Not now</string>
     <string name="label_auto_update">Automatic updates</string>
     <string name="description_auto_update">Looks for a new version and better wake words on GitHub twice a day, and installs them when you aren\'t using the assistant</string>
     <string name="label_allow_updates">Allow installing updates</string>
