@@ -1,19 +1,13 @@
-name: Hungarian speech test
+name: Hungarian speech across the room
 on: push
 jobs:
   speech:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - {name: umbrel, args: "", n: 115}
-          - {name: hungarian-small, repo: sarpba/whisper-hu-small-finetuned, n: 115}
-          - {name: hungarian-turbo, repo: sarpba/whisper-hu-large-v3-turbo-finetuned, n: 60}
-          - {name: whisper-turbo, args: "--stt-library faster-whisper --model turbo", n: 60}
-          - {name: whisper-large, args: "--stt-library faster-whisper --model large-v3", n: 40}
-    name: ${{ matrix.name }}
+      matrix: {part: [language, cleaning-far, cleaning-tv, gain, wakesound]}
+    name: ${{ matrix.part }}
     defaults: {run: {shell: bash}}
     steps:
       - uses: actions/checkout@v4
@@ -21,23 +15,15 @@ jobs:
         with: {python-version: "3.12"}
       - name: Install and download
         run: |
-          set -e; pip -q install wyoming soundfile scipy numpy jiwer pyarrow num2words huggingface_hub
+          set -e; pip -q install wyoming soundfile scipy numpy jiwer pyarrow num2words pyspeex-noise==1.0.2
           HF=https://huggingface.co/datasets
           curl -sSfL --retry 5 $HF/FBK-MT/Speech-MASSIVE/resolve/main/hu-HU/train_115-00000-of-00001.parquet -o massive.parquet
           curl -sSfL --retry 5 $HF/google/fleurs/resolve/main/data/en_us/audio/dev.tar.gz | tar xz --one-top-level=en
-          if [ -n "${{ matrix.repo }}" ]; then python - <<'P'
-          from huggingface_hub import HfApi, snapshot_download
-          r="${{ matrix.repo }}"; fs=HfApi().list_repo_files(r); print([f for f in fs if f.endswith((".bin",".safetensors",".json"))][:60])
-          q=[f.rsplit("/",1)[0] for f in fs if f.endswith("model.bin") and "/" in f]; pick=next((x for x in q if x.endswith("/int8")), q[0] if q else None); print("quant:", pick)
-          if pick: snapshot_download(r, allow_patterns=pick+"/*", local_dir="dl"); import shutil; shutil.move("dl/"+pick, "models/hu")
-          else: snapshot_download(r, local_dir="dl", ignore_patterns=["*/*","*.pt","optimizer*"])
-          P
-          if [ ! -d models/hu ]; then pip -q install ctranslate2 "transformers<5" torch --extra-index-url https://download.pytorch.org/whl/cpu; ls dl; ct2-transformers-converter --model dl --output_dir models/hu --quantization int8 --copy_files $(cd dl; ls tokenizer.json preprocessor_config.json 2>/dev/null); fi; ls -la models/hu; fi
+          git clone -q --depth 1 $HF/davidscripka/MIT_environmental_impulse_responses rirs; ls rirs | head -3; mkdir -p models
       - name: Start it like on the Umbrel
         run: |
-          mkdir -p models; A="${{ matrix.args }}"; [ -n "${{ matrix.repo }}" ] && A="--stt-library faster-whisper --model /data/hu"
-          docker run -d --name stt --memory ${{ matrix.name == 'umbrel' && '3g' || '10g' }} --cpus 4 -p 127.0.0.1:10300:10300 -v $PWD/models:/data rhasspy/wyoming-whisper:3.13.0@sha256:7f7a34703ccf5ba6bb9343be6c9194caa9422ef2be0cdadb2ea577f092b3dfdd --language en $A
+          docker run -d --name stt --memory 5g --cpus 4 -p 127.0.0.1:10300:10300 -v $PWD/models:/data rhasspy/wyoming-whisper:3.13.0@sha256:7f7a34703ccf5ba6bb9343be6c9194caa9422ef2be0cdadb2ea577f092b3dfdd --language en
           for i in $(seq 60); do docker exec stt /usr/src/.venv/bin/python3 -m wyoming_faster_whisper.health_check 2>/dev/null && break; sleep 5; done
-      - run: python test.py ${{ matrix.n }}
+      - run: python far.py ${{ matrix.part }}
       - if: always()
-        run: docker stats --no-stream || true; docker logs stt > log.txt 2>&1 || true; tail -5 log.txt | cut -c1-300
+        run: docker logs stt > log.txt 2>&1 || true; tail -5 log.txt | cut -c1-300
