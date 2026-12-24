@@ -2,6 +2,8 @@ package com.example.ava.wakewords.models
 
 import kotlinx.serialization.Serializable
 
+private const val MIN_CUTOFF = 0.5f
+
 /** How easily a wake word is heard. The easier, the more often other speech is mistaken for it. */
 @Serializable
 enum class Sensitivity(private val easier: Float) {
@@ -19,9 +21,5 @@ enum class Sensitivity(private val easier: Float) {
         return wakeWord.copy(
             wakeWord = wakeWord.wakeWord.copy(micro = micro.copy(probability_cutoff = cutoff))
         )
-    }
-
-    private companion object {
-        const val MIN_CUTOFF = 0.5f
     }
 }
