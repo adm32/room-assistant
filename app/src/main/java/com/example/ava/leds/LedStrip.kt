@@ -47,7 +47,7 @@ class LedStrip(
     }
 
     private suspend fun handleRequests() {
-        var applied = _state.value
+        var applied = LedState() // Not the current one, a request can already have changed it
         var idleDisconnect: Job? = null
         for (requested in requests) {
             idleDisconnect?.cancel()
