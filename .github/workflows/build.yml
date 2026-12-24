@@ -42,17 +42,28 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.p12"
           if [ "$GITHUB_REF_TYPE" = tag ]; then VERSION="${GITHUB_REF_NAME#v}"; else VERSION="0.0.0-${GITHUB_SHA::7}"; fi
-          bash ./gradlew assembleRelease \
-            -PversionCode="$(git rev-list --count HEAD)" \
-            -PversionName="$VERSION" \
-            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/keystore.p12" \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias=room-assistant \
-            -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
+          build() { # Folder for the app, then the options
+            local folder=$1 && shift
+            bash ./gradlew assembleRelease "$@" \
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/keystore.p12" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias=room-assistant \
+              -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
+            mkdir -p "$folder" && mv app/build/outputs/apk/release/*.apk "$folder"
+          }
+          CODE=$(git rev-list --count HEAD)
+          build out/app -PversionCode="$CODE" -PversionName="$VERSION"
+          python3 scripts/update-file.py out/app "$CODE" "$VERSION" # Phones look for this in releases
+          # Only for the device test: an old version that gets its updates from the test
+          build out/old-app -PversionCode=1 -PversionName=0.0.1 -PupdateServer=http://10.0.2.2:8000
       - uses: actions/upload-artifact@v5
         with:
           name: app
-          path: app/build/outputs/apk/release/*.apk
+          path: out/app
+      - uses: actions/upload-artifact@v5
+        with:
+          name: old-app
+          path: out/old-app
 
   # Runs the built app on an emulator and checks that it works and comes back by itself
   device-test:
@@ -62,12 +73,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [kill, reboot]
+        scenario: [kill, reboot, update]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v5
         with:
           name: app
+      - uses: actions/download-artifact@v5
+        with:
+          name: old-app
+          path: old-app
       - run: pip install --break-system-packages aioesphomeapi==46.35.1
       - name: Allow hardware acceleration
         run: |
@@ -100,6 +115,6 @@ jobs:
           name: app
       - run: |
           if [[ "$GITHUB_REF_NAME" == v0.* ]]; then PRERELEASE=true; else PRERELEASE=false; fi
-          gh release create "$GITHUB_REF_NAME" *.apk --repo "$GITHUB_REPOSITORY" --generate-notes --prerelease=$PRERELEASE
+          gh release create "$GITHUB_REF_NAME" *.apk update.json --repo "$GITHUB_REPOSITORY" --generate-notes --prerelease=$PRERELEASE
         env:
           GH_TOKEN: ${{ github.token }}

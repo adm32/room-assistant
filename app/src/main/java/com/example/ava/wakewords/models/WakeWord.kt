@@ -19,6 +19,8 @@ data class WakeWord(
     val website: String = "",
     val trained_languages: List<String> = listOf(),
     val version: Int = 0,
+    /** The checksum of the model, needed for wake words that are downloaded. */
+    val sha256: String = "",
 )
 
 @Serializable

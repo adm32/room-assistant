@@ -15,8 +15,8 @@ class MicroWakeWordModel(
     private val outputZeroPoint: Int
     private val trigger = WakeWordTrigger(probabilityCutoff, slidingWindowSize)
 
-    /** See [WakeWordTrigger.lastScore]. */
-    val lastScore get() = trigger.lastScore
+    /** See [WakeWordTrigger.takeScore]. */
+    fun takeScore() = trigger.takeScore()
 
     init {
         interpreter.allocateTensors()

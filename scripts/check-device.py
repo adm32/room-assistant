@@ -1,10 +1,11 @@
-"""Connects to the app on localhost like Home Assistant does, and checks the lights of two LED strips
-and the "Gemini" wake word."""
+"""Connects to the app on localhost like Home Assistant does, and checks the lights of two LED strips,
+the "Gemini" wake word and the settings. With --update, only checks that it finds an update."""
 
 import asyncio
+import sys
 import time
 
-from aioesphomeapi import APIClient, ButtonInfo, LightInfo
+from aioesphomeapi import APIClient, ButtonInfo, LightInfo, SelectInfo, UpdateCommand, UpdateInfo
 
 TIMEOUT = 90
 
@@ -48,6 +49,18 @@ async def main() -> None:
     assert states[second].state and states[second].brightness == 0.5
     assert (states[second].red, states[second].green, states[second].blue) == (1.0, 0.0, 0.0)
 
+    # The settings can be changed without touching the phone
+    selects = {entity.name: entity for entity in entities if isinstance(entity, SelectInfo)}
+    print("Settings:", {name: states[entity.key].state for name, entity in selects.items()})
+    assert list(selects) == ["Wake Word Sensitivity", "Microphone Mode"]
+    for name, option in (("Wake Word Sensitivity", "Very high"), ("Microphone Mode", "Camcorder"),
+                         ("Wake Word Sensitivity", "High"), ("Microphone Mode", "Voice Recognition")):
+        client.select_command(selects[name].key, option)
+        await asyncio.sleep(2)
+        assert states[selects[name].key].state == option
+    [update] = [entity for entity in entities if isinstance(entity, UpdateInfo)]
+    assert states[update.key].current_version == states[update.key].latest_version
+
     # Switching to "Gemini" makes the app load the model that was trained for it
     client.subscribe_voice_assistant(handle_start=ignore, handle_stop=ignore)  # The app only answers after this
     voice = await client.get_voice_assistant_configuration(10)
@@ -60,4 +73,21 @@ async def main() -> None:
     await client.disconnect()
 
 
-asyncio.run(main())
+async def find_update() -> None:
+    client = await connect()
+    entities, _ = await client.list_entities_services()
+    [update] = [entity for entity in entities if isinstance(entity, UpdateInfo)]
+    found = asyncio.Event()
+
+    def on_state(state) -> None:
+        if state.key == update.key and state.latest_version != state.current_version:
+            print("Found", state)
+            found.set()
+
+    client.subscribe_states(on_state)
+    client.update_command(update.key, UpdateCommand.CHECK)
+    await asyncio.wait_for(found.wait(), 30)
+    await client.disconnect()
+
+
+asyncio.run(find_update() if "--update" in sys.argv else main())

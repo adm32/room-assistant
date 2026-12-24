@@ -6,7 +6,9 @@ import com.example.ava.settings.SettingState
 import com.example.ava.wakewords.models.Sensitivity
 import com.example.ava.wakewords.models.WakeWordWithId
 import com.google.protobuf.ByteString
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -28,7 +30,12 @@ private val MICROPHONE_RETRY_DELAY = 2.seconds
 
 sealed class AudioResult {
     data class Audio(val audio: ByteString) : AudioResult()
-    data class WakeDetected(val wakeWord: String) : AudioResult()
+
+    /** [keepsTalking] tells after a moment whether a command follows without a pause. */
+    data class WakeDetected(
+        val wakeWord: String,
+        val keepsTalking: Deferred<Boolean> = CompletableDeferred(false)
+    ) : AudioResult()
     class StopDetected() : AudioResult()
 }
 
@@ -67,8 +74,8 @@ interface VoiceInput {
      * Starts listening to audio from the microphone for wake word detection and streaming.
      * If an active wake word or stop word is detected, emits [AudioResult.WakeDetected] or
      * [AudioResult.StopDetected] respectively. If [isStreaming] is true, [AudioResult.Audio] is
-     * also emitted with the raw audio data. If a wake word started the streaming, that begins with
-     * the audio since the wake word.
+     * also emitted with the raw audio data. If someone keeps talking after a wake word, that begins
+     * with the audio since the wake word.
      */
     fun start(): Flow<AudioResult>
 }
@@ -83,8 +90,10 @@ class VoiceInputImpl(
     override val muted: SettingState<Boolean>,
     /** How easily the wake words are heard, stop words don't change. */
     private val sensitivity: Flow<Sensitivity> = flowOf(Sensitivity.NORMAL),
-    /** Whether to stream the audio since the wake word, which includes the wake sound if enabled. */
-    private val streamFromWakeWord: suspend () -> Boolean = { true },
+    /** Whether people hear a sound after the wake word. It shouldn't be streamed. */
+    private val playsWakeSound: suspend () -> Boolean = { false },
+    /** Emits when wake words were updated. */
+    private val wakeWordUpdates: Flow<Any?> = flowOf(null),
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : VoiceInput {
     private data class InputConfig(
@@ -105,8 +114,9 @@ class VoiceInputImpl(
         microphone,
         activeWakeWords,
         activeStopWords,
-        sensitivity
-    ) { microphone, activeWakeWords, activeStopWords, sensitivity ->
+        sensitivity,
+        wakeWordUpdates
+    ) { microphone, activeWakeWords, activeStopWords, sensitivity, _ ->
         InputConfig(
             microphone = microphone,
             activeWakeWords = getAvailableWakeWords().filter { it.id in activeWakeWords }
@@ -122,6 +132,8 @@ class VoiceInputImpl(
         else currentInput.flatMapLatest { (microphone, wakeWords, stopWords) ->
             channelFlow {
                 val wakeAudio = WakeAudio()
+                val speech = SpeechAfterWakeWord()
+                var keepsTalking = CompletableDeferred<Boolean>()
                 while (isActive) {
                     val audio = microphone.read()
                     val chunk = ByteString.copyFrom(audio)
@@ -134,12 +146,19 @@ class VoiceInputImpl(
                     } else {
                         wakeAudio.add(chunk)
                     }
+                    speech.add(chunk)?.let {
+                        // Someone who paused waits for the wake sound before they speak
+                        if (!it) wakeAudio.forget()
+                        keepsTalking.complete(it)
+                    }
                     // Always run audio through the models, even if not currently streaming, to keep
                     // their internal state up to date
                     wakeWord.detect(audio).forEach {
                         wakeWords[it]?.let { detected ->
-                            if (!wasStreaming && streamFromWakeWord()) wakeAudio.onDetected()
-                            send(AudioResult.WakeDetected(detected.wakeWord.wake_word))
+                            keepsTalking = CompletableDeferred()
+                            if (!wasStreaming) wakeAudio.onDetected()
+                            if (playsWakeSound()) speech.onDetected() else keepsTalking.complete(true)
+                            send(AudioResult.WakeDetected(detected.wakeWord.wake_word, keepsTalking))
                         } ?: stopWords[it]?.let {
                             send(AudioResult.StopDetected())
                         }

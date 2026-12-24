@@ -6,6 +6,8 @@ import androidx.datastore.dataStoreFile
 import com.example.ava.wakewords.models.Sensitivity
 import com.example.ava.wakewords.providers.AssetWakeWordProvider
 import com.example.ava.wakewords.providers.DocumentTreeWakeWordProvider
+import com.example.ava.wakewords.providers.DownloadedWakeWordProvider
+import com.example.ava.wakewords.providers.withNewer
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -15,6 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import timber.log.Timber
+import java.io.File
 import javax.inject.Singleton
 
 private const val SETTINGS_FILE_NAME = "microphone_settings.json"
@@ -119,13 +122,20 @@ interface MicrophoneSettingsStore : SettingsStore<MicrophoneSettings> {
  * Returns a list of available wake words from configured providers.
  */
 suspend fun MicrophoneSettings.availableWakeWords(context: Context) =
-    if (customWakeWordLocation != null) {
-        AssetWakeWordProvider(assets = context.assets).get() + DocumentTreeWakeWordProvider(
-            context = context,
-            treeUri = customWakeWordLocation.toUri()
-        ).get()
-    } else AssetWakeWordProvider(assets = context.assets).get()
+    builtInWakeWords(context).withNewer(downloadedWakeWords(context).get()) +
+            if (customWakeWordLocation != null) {
+                DocumentTreeWakeWordProvider(
+                    context = context,
+                    treeUri = customWakeWordLocation.toUri()
+                ).get()
+            } else emptyList()
 
+/** The wake words that came with the app. */
+suspend fun builtInWakeWords(context: Context) = AssetWakeWordProvider(assets = context.assets).get()
+
+/** Newer versions of them, which were downloaded. */
+fun downloadedWakeWords(context: Context) =
+    DownloadedWakeWordProvider(File(context.filesDir, "wakeWords"))
 
 /**
  * Returns a list of available stop words from configured providers.

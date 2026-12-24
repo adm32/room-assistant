@@ -32,9 +32,13 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
+
+private val KEEPS_TALKING_TIMEOUT = 1.seconds
 
 data object Listening : EspHomeState
 data object Responding : EspHomeState
@@ -198,20 +202,23 @@ class VoiceAssistant(
             is AudioResult.Audio -> pipeline?.processMicAudio(audioResult.audio)
 
             is AudioResult.WakeDetected ->
-                onWakeDetected(audioResult.wakeWord)
+                onWakeDetected(audioResult)
 
             is AudioResult.StopDetected ->
                 onStopDetected()
         }
     }
 
-    private suspend fun onWakeDetected(wakeWordPhrase: String) {
+    private suspend fun onWakeDetected(wake: AudioResult.WakeDetected) {
         // Allow using the wake word to stop the timer.
         // TODO: Should the assistant also wake?
         if (isRinging) {
             doStopTimer()
         } else {
-            doWakeAssistant(wakeWordPhrase)
+            doWakeAssistant(wake.wakeWord) {
+                // It stays unknown if the microphone was stopped
+                withTimeoutOrNull(KEEPS_TALKING_TIMEOUT) { wake.keepsTalking.await() } ?: false
+            }
         }
     }
 
@@ -225,7 +232,8 @@ class VoiceAssistant(
 
     private suspend fun doWakeAssistant(
         wakeWordPhrase: String = "",
-        isContinueConversation: Boolean = false
+        isContinueConversation: Boolean = false,
+        keepsTalking: suspend () -> Boolean = { false }
     ) {
         // Multiple wake detections from the same wake word can be triggered
         // so ensure the assistant is only woken once. Currently this is
@@ -236,15 +244,21 @@ class VoiceAssistant(
         Timber.d("Wake assistant")
         val interruptsRun = pipeline?.isRunning == true
         resetState()
-        pipeline = createPipeline(interruptsRun)
-        if (!isContinueConversation) {
-            voiceOutput.duck()
+        val newPipeline = createPipeline(interruptsRun)
+        pipeline = newPipeline
+        if (isContinueConversation) {
+            newPipeline.start()
+            return
+        }
+        voiceOutput.duck()
+        if (keepsTalking()) {
+            // No wake sound, it would drown out the first words
+            if (pipeline === newPipeline) newPipeline.start(wakeWordPhrase)
+        } else if (pipeline === newPipeline) {
             // Start streaming audio only after the wake sound has finished
             voiceOutput.playWakeSound {
-                scope.launch { pipeline?.start(wakeWordPhrase) }
+                scope.launch { if (pipeline === newPipeline) newPipeline.start(wakeWordPhrase) }
             }
-        } else {
-            pipeline?.start()
         }
     }
 

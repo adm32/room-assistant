@@ -226,6 +226,20 @@ fun SettingsScreen(
             HorizontalDivider()
         }
         item {
+            SectionTitle(stringResource(R.string.label_updates))
+        }
+        item {
+            UpdateSettings(
+                updates = viewModel.updates,
+                autoUpdate = satelliteState?.autoUpdate ?: true,
+                enabled = enabled,
+                onAutoUpdateChange = { viewModel.saveAutoUpdate(it) }
+            )
+        }
+        item {
+            HorizontalDivider()
+        }
+        item {
             SectionTitle(stringResource(R.string.label_advanced))
         }
         item {

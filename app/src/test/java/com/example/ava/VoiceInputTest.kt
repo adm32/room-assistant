@@ -14,16 +14,16 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -36,7 +36,7 @@ class VoiceInputTest {
         activeWakeWords: List<String> = availableWakeWords.map { it.id },
         activeStopWords: List<String> = availableStopWords.map { it.id },
         muted: SettingState<Boolean> = stubSettingState(false),
-        streamFromWakeWord: Boolean = true,
+        playsWakeSound: Boolean = false,
         dispatcher: CoroutineDispatcher = Dispatchers.IO
     ) = VoiceInputImpl(
         microphone = flowOf(microphone),
@@ -46,7 +46,7 @@ class VoiceInputTest {
         activeWakeWords = stubSettingState(activeWakeWords),
         activeStopWords = stubSettingState(activeStopWords),
         muted = muted,
-        streamFromWakeWord = { streamFromWakeWord },
+        playsWakeSound = { playsWakeSound },
         dispatcher = dispatcher
     )
 
@@ -173,41 +173,57 @@ class VoiceInputTest {
         )
     }
 
-    /** Detects a wake word in the 3rd chunk, starts streaming at the 6th and collects 8 chunks. */
-    private suspend fun streamedChunks(streamFromWakeWord: Boolean): List<Byte> {
+    /**
+     * Detects a wake word in the 50th chunk and starts streaming once it is known whether someone
+     * [talks] on. Returns the numbers of the first chunks that were streamed. 100 ms before the detection
+     * are included.
+     */
+    private suspend fun streamedChunks(playsWakeSound: Boolean, talks: Boolean): List<Int> {
         val wakeWord = stubWakeWordWithId(id = "wake", wakeWord = "wake")
-        var chunk = 0
+        var count = 0
         lateinit var voiceInput: VoiceInputImpl
         voiceInput = createVoiceInput(
             microphone = object : StubMicrophone() {
                 override fun read(): ByteBuffer {
-                    if (++chunk == 6) voiceInput.isStreaming = true
-                    return ByteBuffer.wrap(ByteArray(1280) { chunk.toByte() })
+                    count++
+                    if (count == 70) voiceInput.isStreaming = true
+                    // The level is high for the wake word and the command, the number is the last sample
+                    val level = if (count in 35..50 || (talks && count > 50)) 1000 else 1
+                    return ByteBuffer.allocate(1280).order(ByteOrder.LITTLE_ENDIAN).apply {
+                        repeat(639) { putShort(level.toShort()) }
+                        putShort(count.toShort())
+                        flip()
+                    }
                 }
             },
             wakeWord = object : StubWakeWord() {
-                override fun detect(audio: ByteBuffer) =
-                    if (audio.get(0).toInt() == 3) listOf("wake") else emptyList()
+                override fun detect(audio: ByteBuffer) = if (count == 50) listOf("wake") else emptyList()
             },
             availableWakeWords = listOf(wakeWord),
-            streamFromWakeWord = streamFromWakeWord
+            playsWakeSound = playsWakeSound
         )
-        val streamed = mutableListOf<Byte>()
-        voiceInput.start().filterIsInstance<AudioResult.Audio>().takeWhile {
-            streamed += it.audio.toByteArray().toList()
-            streamed.last() < 8
-        }.collect()
-        return streamed.distinct()
+        val results = voiceInput.start().take(5).toList()
+        val detected = results.first() as AudioResult.WakeDetected
+        assertEquals(talks || !playsWakeSound, detected.keepsTalking.await())
+        return results.filterIsInstance<AudioResult.Audio>().flatMap { result ->
+            val samples = result.audio.asReadOnlyByteBuffer().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            ((samples.limit() - 1) % 640 until samples.limit() step 640).map { samples.get(it).toInt() }
+        }
     }
 
     @Test
-    fun should_stream_audio_since_wake_word() = runTest {
-        assertEquals(listOf<Byte>(1, 2, 3, 4, 5, 6, 7, 8), streamedChunks(streamFromWakeWord = true))
+    fun should_stream_audio_since_wake_word_if_someone_keeps_talking() = runTest {
+        assertEquals((47..72).toList(), streamedChunks(playsWakeSound = true, talks = true))
     }
 
     @Test
     fun should_only_stream_new_audio_after_wake_sound() = runTest {
-        assertEquals(listOf<Byte>(6, 7, 8), streamedChunks(streamFromWakeWord = false))
+        assertEquals((70..73).toList(), streamedChunks(playsWakeSound = true, talks = false))
+    }
+
+    @Test
+    fun should_stream_audio_since_wake_word_without_wake_sound() = runTest {
+        assertEquals((47..72).toList(), streamedChunks(playsWakeSound = false, talks = false))
     }
 
     @Test

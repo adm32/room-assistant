@@ -17,10 +17,11 @@ import com.example.esphomeproto.api.voiceAssistantAnnounceRequest
 import com.example.esphomeproto.api.voiceAssistantEventData
 import com.example.esphomeproto.api.voiceAssistantEventResponse
 import com.google.protobuf.MessageLite
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -36,7 +37,7 @@ class VoiceAssistantTest {
     ).apply {
         start()
         onConnected()
-        advanceUntilIdle()
+        runCurrent()
     }
 
     @Test
@@ -47,7 +48,7 @@ class VoiceAssistantTest {
         val messageJob = voiceAssistant.subscribe().onEach { sentMessages.add(it) }.launchIn(this)
 
         voiceInput.audioResults.emit(AudioResult.WakeDetected("wake word"))
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(Listening, voiceAssistant.state.value)
         assertEquals(true, voiceInput.isStreaming)
@@ -57,7 +58,7 @@ class VoiceAssistantTest {
         voiceAssistant.handleMessage(voiceAssistantEventResponse {
             eventType = VoiceAssistantEvent.VOICE_ASSISTANT_RUN_END
         })
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(Connected, voiceAssistant.state.value)
         assertEquals(false, voiceInput.isStreaming)
@@ -65,6 +66,33 @@ class VoiceAssistantTest {
 
         messageJob.cancel()
         voiceAssistant.close()
+    }
+
+    @Test
+    fun should_only_play_the_wake_sound_if_someone_pauses() = runTest {
+        for (keepsTalking in listOf(true, false)) {
+            val sounds = mutableListOf<String>()
+            val voiceInput = StubVoiceInput()
+            val voiceAssistant = createVoiceAssistant(
+                voiceInput = voiceInput,
+                voiceOutput = object : StubVoiceOutput(wakeSound = "wake") {
+                    override fun play(mediaUris: Iterable<String>, onCompletion: () -> Unit) {
+                        sounds += mediaUris
+                        onCompletion()
+                    }
+                }
+            )
+            val answer = CompletableDeferred<Boolean>()
+            voiceInput.audioResults.emit(AudioResult.WakeDetected("wake word", answer))
+            runCurrent()
+            assertEquals(false, voiceInput.isStreaming)
+
+            answer.complete(keepsTalking)
+            runCurrent()
+            assertEquals(true, voiceInput.isStreaming)
+            assertEquals(if (keepsTalking) emptyList() else listOf("wake"), sounds)
+            voiceAssistant.close()
+        }
     }
 
     @Test
@@ -76,7 +104,7 @@ class VoiceAssistantTest {
 
         voiceInput.audioResults.emit(AudioResult.WakeDetected("wake word"))
         voiceInput.audioResults.emit(AudioResult.WakeDetected("wake word"))
-        advanceUntilIdle()
+        runCurrent()
         voiceInput.audioResults.emit(AudioResult.WakeDetected("wake word"))
 
         assertEquals(Listening, voiceAssistant.state.value)
@@ -105,7 +133,7 @@ class VoiceAssistantTest {
         val messageJob = voiceAssistant.subscribe().onEach { sentMessages.add(it) }.launchIn(this)
 
         voiceInput.audioResults.emit(AudioResult.WakeDetected("wake word"))
-        advanceUntilIdle()
+        runCurrent()
 
         voiceAssistant.handleMessage(voiceAssistantEventResponse {
             eventType = VoiceAssistantEvent.VOICE_ASSISTANT_RUN_START
@@ -113,7 +141,7 @@ class VoiceAssistantTest {
         voiceAssistant.handleMessage(voiceAssistantEventResponse {
             eventType = VoiceAssistantEvent.VOICE_ASSISTANT_STT_END
         })
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(Processing, voiceAssistant.state.value)
         assertEquals(false, voiceInput.isStreaming)
@@ -121,7 +149,7 @@ class VoiceAssistantTest {
         sentMessages.clear()
 
         voiceInput.audioResults.emit(AudioResult.WakeDetected("wake word"))
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(true, voiceOutput.stopped)
 
@@ -135,11 +163,11 @@ class VoiceAssistantTest {
         voiceAssistant.handleMessage(voiceAssistantEventResponse {
             eventType = VoiceAssistantEvent.VOICE_ASSISTANT_RUN_END
         })
-        advanceUntilIdle()
+        runCurrent()
         voiceAssistant.handleMessage(voiceAssistantEventResponse {
             eventType = VoiceAssistantEvent.VOICE_ASSISTANT_RUN_START
         })
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(Listening, voiceAssistant.state.value)
         assertEquals(true, voiceInput.isStreaming)
@@ -177,7 +205,7 @@ class VoiceAssistantTest {
             preannounceMediaId = "preannounce"
             mediaId = "media"
         })
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(Responding, voiceAssistant.state.value)
         assertEquals(false, voiceInput.isStreaming)
@@ -185,7 +213,7 @@ class VoiceAssistantTest {
         voiceOutput.mediaUrls.clear()
 
         voiceInput.audioResults.emit(AudioResult.WakeDetected("wake word"))
-        advanceUntilIdle()
+        runCurrent()
 
         // Should stop playback and send an announce finished response
         assertEquals(true, voiceOutput.stopped)
@@ -195,7 +223,7 @@ class VoiceAssistantTest {
         // Wake sound playback and completion
         assertEquals(listOf("wake"), voiceOutput.mediaUrls)
         voiceOutput.onCompletion()
-        advanceUntilIdle()
+        runCurrent()
 
         // Should send pipeline start request
         assertEquals(2, sentMessages.size)
@@ -235,7 +263,7 @@ class VoiceAssistantTest {
             preannounceMediaId = "preannounce"
             mediaId = "media"
         })
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(Responding, voiceAssistant.state.value)
         assertEquals(false, voiceInput.isStreaming)
@@ -246,7 +274,7 @@ class VoiceAssistantTest {
             preannounceMediaId = "preannounce2"
             mediaId = "media2"
         })
-        advanceUntilIdle()
+        runCurrent()
 
         // Should stop playback and send an announce finished response
         assertEquals(true, voiceOutput.stopped)
@@ -259,7 +287,7 @@ class VoiceAssistantTest {
         assertEquals(false, voiceInput.isStreaming)
 
         voiceOutput.onCompletion()
-        advanceUntilIdle()
+        runCurrent()
 
         // Should send an announce finished response
         assertEquals(2, sentMessages.size)
@@ -290,7 +318,7 @@ class VoiceAssistantTest {
         val messageJob = voiceAssistant.subscribe().onEach { sentMessages.add(it) }.launchIn(this)
 
         voiceInput.audioResults.emit(AudioResult.WakeDetected("wake word"))
-        advanceUntilIdle()
+        runCurrent()
 
         voiceAssistant.handleMessage(voiceAssistantEventResponse {
             eventType = VoiceAssistantEvent.VOICE_ASSISTANT_RUN_START
@@ -298,14 +326,14 @@ class VoiceAssistantTest {
         voiceAssistant.handleMessage(voiceAssistantEventResponse {
             eventType = VoiceAssistantEvent.VOICE_ASSISTANT_STT_END
         })
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(Processing, voiceAssistant.state.value)
         assertEquals(false, voiceInput.isStreaming)
 
         sentMessages.clear()
         voiceInput.audioResults.emit(AudioResult.StopDetected())
-        advanceUntilIdle()
+        runCurrent()
 
         // Should stop playback and send a pipeline stop request
         assertEquals(true, voiceOutput.stopped)
@@ -346,12 +374,12 @@ class VoiceAssistantTest {
         val messageJob = voiceAssistant.subscribe().onEach { sentMessages.add(it) }.launchIn(this)
 
         voiceInput.audioResults.emit(AudioResult.WakeDetected("wake word"))
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals("wake", voiceOutput.mediaUrls[0])
         // Wake sound finished
         voiceOutput.onCompletion()
-        advanceUntilIdle()
+        runCurrent()
 
         voiceOutput.mediaUrls.clear()
         voiceAssistant.handleMessage(voiceAssistantEventResponse {
@@ -365,7 +393,7 @@ class VoiceAssistantTest {
             eventType = VoiceAssistantEvent.VOICE_ASSISTANT_TTS_END
             data += voiceAssistantEventData { name = "url"; value = "tts" }
         })
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals("tts", voiceOutput.mediaUrls[0])
         assertEquals(Responding, voiceAssistant.state.value)
@@ -373,7 +401,7 @@ class VoiceAssistantTest {
 
         sentMessages.clear()
         voiceInput.audioResults.emit(AudioResult.StopDetected())
-        advanceUntilIdle()
+        runCurrent()
 
         // Should stop playback and send an announce finished response
         assertEquals(true, voiceOutput.stopped)
@@ -415,14 +443,14 @@ class VoiceAssistantTest {
             preannounceMediaId = "preannounce"
             mediaId = "media"
         })
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(Responding, voiceAssistant.state.value)
         assertEquals(false, voiceInput.isStreaming)
         assertEquals(listOf("preannounce", "media"), voiceOutput.mediaUrls)
 
         voiceInput.audioResults.emit(AudioResult.StopDetected())
-        advanceUntilIdle()
+        runCurrent()
 
         // Should stop playback and send an announce finished response
         assertEquals(true, voiceOutput.stopped)
@@ -455,7 +483,7 @@ class VoiceAssistantTest {
         )
 
         voiceInput.audioResults.emit(AudioResult.WakeDetected(""))
-        advanceUntilIdle()
+        runCurrent()
 
         // Should duck immediately after the wake word
         assertEquals(true, isDucked)
@@ -463,7 +491,7 @@ class VoiceAssistantTest {
         voiceAssistant.handleMessage(voiceAssistantEventResponse {
             eventType = VoiceAssistantEvent.VOICE_ASSISTANT_RUN_END
         })
-        advanceUntilIdle()
+        runCurrent()
 
         // Should un-duck and revert to idle when the pipeline ends
         assertEquals(false, isDucked)
@@ -490,7 +518,7 @@ class VoiceAssistantTest {
         )
 
         voiceInput.audioResults.emit(AudioResult.WakeDetected(""))
-        advanceUntilIdle()
+        runCurrent()
 
         // Should duck immediately after the wake word
         assertEquals(true, isDucked)
@@ -506,7 +534,7 @@ class VoiceAssistantTest {
 
         // Stop the pipeline
         voiceInput.audioResults.emit(AudioResult.StopDetected())
-        advanceUntilIdle()
+        runCurrent()
 
         // Should un-duck and revert to idle
         assertEquals(false, isDucked)
@@ -541,13 +569,13 @@ class VoiceAssistantTest {
             preannounceMediaId = "preannounce"
             mediaId = "media"
         })
-        advanceUntilIdle()
+        runCurrent()
 
         // Should duck whilst the announcement is playing
         assertEquals(true, voiceOutput.isDucked)
 
         voiceOutput.onCompletion()
-        advanceUntilIdle()
+        runCurrent()
 
         // Should un-duck and revert to idle when the announcement finishes
         assertEquals(false, voiceOutput.isDucked)
@@ -582,14 +610,14 @@ class VoiceAssistantTest {
             preannounceMediaId = "preannounce"
             mediaId = "media"
         })
-        advanceUntilIdle()
+        runCurrent()
 
         // Should duck whilst the announcement is playing
         assertEquals(true, voiceOutput.isDucked)
 
         // Stop the announcement
         voiceInput.audioResults.emit(AudioResult.StopDetected())
-        advanceUntilIdle()
+        runCurrent()
 
         // Should un-duck and revert to idle
         assertEquals(false, voiceOutput.isDucked)
@@ -625,14 +653,14 @@ class VoiceAssistantTest {
             mediaId = "media"
             startConversation = true
         })
-        advanceUntilIdle()
+        runCurrent()
 
         // Should duck whilst the announcement is playing
         assertEquals(true, voiceOutput.isDucked)
 
         // End the announcement and start conversation
         voiceOutput.onCompletion()
-        advanceUntilIdle()
+        runCurrent()
 
         // Should be ducked and in the listening state
         assertEquals(true, voiceOutput.isDucked)

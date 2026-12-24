@@ -34,6 +34,9 @@ class MicroWakeWordDetector(private val wakeWords: List<MicroWakeWordModel>) : A
         buffer.compact()
     }
 
+    /** The highest new score of a wake word, null if nothing sounded like one since the last call. */
+    fun takeScore() = wakeWords.mapNotNull { it.takeScore() }.maxOrNull()
+
     override fun close() {
         frontend.close()
         for (model in wakeWords)

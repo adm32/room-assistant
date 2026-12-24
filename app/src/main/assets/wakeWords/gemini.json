@@ -6,6 +6,7 @@
   "model": "gemini.tflite",
   "trained_languages": ["en", "hu"],
   "version": 2,
+  "sha256": "3b33dfcdd4c8f1a053438aff65a77d8fb3efab46b32fcec4ba8a17ff734c37be",
   "micro": {
     "probability_cutoff": 0.93,
     "feature_step_size": 10,

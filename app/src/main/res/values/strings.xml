@@ -54,7 +54,7 @@
     <string name="sensitivity_high">High</string>
     <string name="sensitivity_highest">Very high</string>
     <string name="label_voice_satellite_wake_sound">Wake sound</string>
-    <string name="description_voice_satellite_wake_sound">Play a sound when the satellite is woken by a wake word</string>
+    <string name="description_voice_satellite_wake_sound">Play a sound after the wake word if you pause. If you keep talking, it stays quiet and hears every word</string>
     <string name="label_custom_wake_sound">Custom wake sound</string>
     <string name="description_custom_wake_sound_location">Specify a different sound file to play when the satellite wakes</string>
     <string name="label_custom_wake_words">Custom wake words</string>
@@ -71,6 +71,19 @@
     <string name="description_custom_error_sound_location">Specify a different file to play when a voice assistant error occurs</string>
     <string name="label_trust_all_ssl_certs">Trust all SSL certificates</string>
     <string name="description_trust_all_ssl_certs">Allow connections using untrusted self-signed certificates</string>
+
+    <string name="label_updates">Updates</string>
+    <string name="label_auto_update">Automatic updates</string>
+    <string name="description_auto_update">Looks for a new version and better wake words on GitHub twice a day, and installs them when you aren\'t using the assistant</string>
+    <string name="label_allow_updates">Allow installing updates</string>
+    <string name="description_allow_updates">Android asks for this once. Better wake words don\'t need it, new versions of the app do.</string>
+    <string name="label_app_version">Version %1$s</string>
+    <string name="update_check">Tap to look for updates</string>
+    <string name="update_none">This is the newest version. Tap to check again.</string>
+    <string name="update_checking">Looking for updates</string>
+    <string name="update_available">Version %1$s is available. Tap to install it.</string>
+    <string name="update_installing">Installing, the app will restart</string>
+    <string name="update_failed">Couldn\'t update. Tap to try again.</string>
 
     <string name="label_audio_processing">Audio processing</string>
     <string name="description_audio_processing">Configure advanced microphone audio processing settings</string>

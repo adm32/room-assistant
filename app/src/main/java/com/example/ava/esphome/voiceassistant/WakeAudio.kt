@@ -31,6 +31,11 @@ internal class WakeAudio {
         isDetected = true
     }
 
+    /** Call if the audio since the wake word isn't needed. */
+    fun forget() {
+        isDetected = false
+    }
+
     /** Returns the audio to stream first, empty if no wake word started the streaming. */
     fun take(): ByteString {
         val result = if (isDetected) audio else ByteString.EMPTY

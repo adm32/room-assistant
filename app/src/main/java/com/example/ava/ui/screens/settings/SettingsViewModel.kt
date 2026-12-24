@@ -15,6 +15,7 @@ import com.example.ava.settings.availableWakeWords
 import com.example.ava.settings.defaultErrorSound
 import com.example.ava.settings.defaultTimerFinishedSound
 import com.example.ava.settings.defaultWakeSound
+import com.example.ava.updates.Updates
 import com.example.ava.wakewords.models.Sensitivity
 import com.example.ava.wakewords.models.WakeWordWithId
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -38,7 +39,8 @@ class SettingsViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val satelliteSettingsStore: VoiceSatelliteSettingsStore,
     private val playerSettingsStore: PlayerSettingsStore,
-    private val microphoneSettingsStore: MicrophoneSettingsStore
+    private val microphoneSettingsStore: MicrophoneSettingsStore,
+    val updates: Updates
 ) : ViewModel() {
     val satelliteSettingsState = satelliteSettingsStore.getFlow()
 
@@ -77,6 +79,10 @@ class SettingsViewModel @Inject constructor(
 
     fun saveAutoStart(autoStart: Boolean) = viewModelScope.launch {
         satelliteSettingsStore.autoStart.set(autoStart)
+    }
+
+    fun saveAutoUpdate(autoUpdate: Boolean) = viewModelScope.launch {
+        satelliteSettingsStore.autoUpdate.set(autoUpdate)
     }
 
     fun saveTrustAllSSLCerts(trustAllSSlCerts: Boolean) = viewModelScope.launch {

@@ -22,6 +22,17 @@ android {
             project.ext.get("versionName").toString() else "0.0.0"
         base.archivesName = "room-assistant-$versionName"
 
+        // Where updates come from. Only the device test uses another server.
+        val testServer = project.findProperty("updateServer")
+        buildConfigField(
+            "String", "WAKE_WORD_URL",
+            "\"${testServer ?: "https://raw.githubusercontent.com/adm32/room-assistant/main/app/src/main/assets/wakeWords"}\""
+        )
+        buildConfigField(
+            "String", "RELEASE_URL",
+            "\"${testServer ?: "https://github.com/adm32/room-assistant/releases/latest/download"}\""
+        )
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -47,6 +58,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

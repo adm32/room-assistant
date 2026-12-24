@@ -1,6 +1,8 @@
 package com.example.ava.esphome.wakeword
 
 import com.example.ava.wakewords.models.WakeWordWithId
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import java.nio.ByteBuffer
 
 /**
@@ -22,4 +24,7 @@ interface WakeWord : AutoCloseable {
      * Returns a list of wake word ids that were detected.
      */
     fun detect(audio: ByteBuffer): List<String>
+
+    /** How much the last sound that was like a wake word was like it, from 0 to 1. */
+    val lastScore: Flow<Float> get() = emptyFlow()
 }

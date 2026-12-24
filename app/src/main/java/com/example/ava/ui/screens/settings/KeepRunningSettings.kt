@@ -74,5 +74,5 @@ fun KeepRunningSettings() {
 }
 
 @Composable
-private fun allowedText(allowed: Boolean) =
+internal fun allowedText(allowed: Boolean) =
     stringResource(if (allowed) R.string.label_allowed else R.string.label_tap_to_allow)

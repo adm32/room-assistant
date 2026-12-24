@@ -6,18 +6,25 @@ import androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC
 import androidx.media3.common.C.AUDIO_CONTENT_TYPE_SPEECH
 import androidx.media3.common.C.USAGE_ASSISTANT
 import androidx.media3.common.C.USAGE_MEDIA
+import com.example.ava.BuildConfig
 import com.example.ava.esphome.EspHomeDevice
 import com.example.ava.esphome.android.logger.TimberLogger
 import com.example.ava.esphome.android.mediaplayer.media3MediaPlayer
 import com.example.ava.esphome.android.microphone.audioRecordMicrophoneFlow
 import com.example.ava.esphome.android.wakeword.MicroWakeWord
 import com.example.ava.esphome.entities.ButtonEntity
+import com.example.ava.esphome.entities.Entity
 import com.example.ava.esphome.entities.LightEntity
 import com.example.ava.esphome.entities.MediaPlayerEntity
+import com.example.ava.esphome.entities.SelectEntity
+import com.example.ava.esphome.entities.SensorEntity
 import com.example.ava.esphome.entities.SwitchEntity
+import com.example.ava.esphome.entities.UpdateEntity
+import com.example.ava.esphome.entities.UpdateEntityState
 import com.example.ava.esphome.voiceassistant.VoiceAssistant
 import com.example.ava.esphome.voiceassistant.VoiceInputImpl
 import com.example.ava.esphome.voiceassistant.VoiceOutputImpl
+import com.example.ava.esphome.wakeword.WakeWord
 import com.example.ava.leds.BluetoothLedLink
 import com.example.ava.leds.LedStrip
 import com.example.ava.server.ServerImpl
@@ -31,9 +38,14 @@ import com.example.ava.settings.availableStopWords
 import com.example.ava.settings.availableWakeWords
 import com.example.ava.tv.InfraredSender
 import com.example.ava.tv.SamsungKey
+import com.example.ava.ui.screens.settings.audioSources
+import com.example.ava.updates.UpdateStatus
+import com.example.ava.updates.Updates
+import com.example.ava.wakewords.models.Sensitivity
 import com.example.esphomeproto.api.VoiceAssistantFeature
 import com.example.esphomeproto.api.deviceInfoResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
 
@@ -43,13 +55,15 @@ class DeviceBuilder @Inject constructor(
     private val microphoneSettingsStore: MicrophoneSettingsStore,
     private val audioProcessingSettingsStore: AudioProcessingSettingsStore,
     private val playerSettingsStore: PlayerSettingsStore,
-    private val ledSettingsStore: LedSettingsStore
+    private val ledSettingsStore: LedSettingsStore,
+    private val updates: Updates
 ) {
     suspend fun buildVoiceSatellite(coroutineContext: CoroutineContext): EspHomeDevice {
         val satelliteSettings = satelliteSettingsStore.get()
         // Need a reference to voiceOutput as it needs to be passed to
         // both the VoiceAssistant and MediaPlayerEntity
         val voiceOutput = playerSettingsStore.toVoiceOutput()
+        val wakeWord = MicroWakeWord()
         return EspHomeDevice(
             coroutineContext = coroutineContext,
             port = satelliteSettings.serverPort,
@@ -65,7 +79,7 @@ class DeviceBuilder @Inject constructor(
             },
             voiceAssistant = VoiceAssistant(
                 coroutineContext = coroutineContext,
-                voiceInput = microphoneSettingsStore.toVoiceInput(),
+                voiceInput = microphoneSettingsStore.toVoiceInput(wakeWord),
                 voiceOutput = voiceOutput,
                 quietAfterCommands = { playerSettingsStore.quietAfterCommands.get() }
             ),
@@ -100,9 +114,65 @@ class DeviceBuilder @Inject constructor(
                     getState = playerSettingsStore.repeatTimerFinishedSound
                 ) { playerSettingsStore.repeatTimerFinishedSound.set(it) }
             ) + ledSettingsStore.get().strips.mapNotNull { it.toLightEntity(coroutineContext) } +
-                    tvButtons()
+                    tvButtons() + tuningEntities(wakeWord)
         )
     }
+
+    /** Lets Home Assistant change how the phone listens, so that nobody has to go to it for that. */
+    private fun tuningEntities(wakeWord: WakeWord): List<Entity> = listOf(
+        SelectEntity(
+            key = 2000,
+            name = "Wake Word Sensitivity",
+            objectId = "wake_word_sensitivity",
+            icon = "mdi:ear-hearing",
+            options = mapOf(
+                Sensitivity.NORMAL to "Normal",
+                Sensitivity.HIGH to "High",
+                Sensitivity.HIGHEST to "Very high"
+            ),
+            getState = microphoneSettingsStore.sensitivity,
+            setState = { microphoneSettingsStore.sensitivity.set(it) }
+        ),
+        SelectEntity(
+            key = 2001,
+            name = "Microphone Mode",
+            objectId = "microphone_mode",
+            icon = "mdi:microphone-settings",
+            options = audioSources.associate { it.key to it.value },
+            getState = audioProcessingSettingsStore.audioSource,
+            setState = { audioProcessingSettingsStore.audioSource.set(it) }
+        ),
+        SwitchEntity(
+            key = 2002,
+            name = "Quiet After Commands",
+            objectId = "quiet_after_commands",
+            getState = playerSettingsStore.quietAfterCommands
+        ) { playerSettingsStore.quietAfterCommands.set(it) },
+        SensorEntity(
+            key = 2003,
+            name = "Wake Word Score",
+            objectId = "wake_word_score",
+            icon = "mdi:account-voice",
+            unit = "%",
+            getState = wakeWord.lastScore.map { it * 100 }
+        ),
+        UpdateEntity(
+            key = 2004,
+            name = "App",
+            objectId = "app",
+            releaseUrl = "https://github.com/adm32/room-assistant/releases/latest",
+            getState = updates.app.state.map {
+                UpdateEntityState(
+                    currentVersion = BuildConfig.VERSION_NAME,
+                    latestVersion = it.release?.versionName ?: BuildConfig.VERSION_NAME,
+                    isInstalling = it.status == UpdateStatus.INSTALLING
+                )
+            },
+            // Not awaited, other messages have to be handled in the meantime
+            onCheck = { updates.checkNow() },
+            onInstall = { updates.installNow() }
+        )
+    )
 
     /** The light for an LED strip, null if it isn't supported. */
     private fun LedStripSettings.toLightEntity(coroutineContext: CoroutineContext): LightEntity? {
@@ -136,17 +206,17 @@ class DeviceBuilder @Inject constructor(
         }
     }
 
-    private fun MicrophoneSettingsStore.toVoiceInput() = VoiceInputImpl(
+    private fun MicrophoneSettingsStore.toVoiceInput(wakeWord: WakeWord) = VoiceInputImpl(
         microphone = audioProcessingSettingsStore.toMicrophone(),
-        wakeWord = MicroWakeWord(),
+        wakeWord = wakeWord,
         availableWakeWords = { get().availableWakeWords(context) },
         availableStopWords = { get().availableStopWords(context) },
         activeWakeWords = activeWakeWords,
         activeStopWords = activeStopWords,
         muted = muted,
         sensitivity = sensitivity,
-        // People wait for the wake sound before they speak, and it shouldn't be recorded
-        streamFromWakeWord = { !playerSettingsStore.enableWakeSound.get() }
+        playsWakeSound = { playerSettingsStore.enableWakeSound.get() },
+        wakeWordUpdates = updates.wakeWords.updates
     )
 
     private fun AudioProcessingSettingsStore.toMicrophone() = audioRecordMicrophoneFlow(

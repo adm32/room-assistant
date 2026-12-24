@@ -18,7 +18,7 @@ import com.joaomgcd.taskerpluginlibrary.runner.TaskerPluginResultSucess
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -35,7 +35,7 @@ class TaskerPluginsTest {
         voiceOutput = voiceOutput
     ).apply {
         start()
-        advanceUntilIdle()
+        runCurrent()
     }
 
     @Test
@@ -45,11 +45,11 @@ class TaskerPluginsTest {
         val sentMessages = mutableListOf<MessageLite>()
         val messageJob = voiceAssistant.subscribe().onEach { sentMessages.add(it) }.launchIn(this)
         WakeSatelliteRunner.register { voiceAssistant.wakeAssistant() }
-        advanceUntilIdle()
+        runCurrent()
 
         val result = WakeSatelliteRunner().run(dummyContext, TaskerInput(Unit))
         assert(result is TaskerPluginResultSucess)
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(Listening, voiceAssistant.state.value)
         assertEquals(true, voiceInput.isStreaming)
@@ -86,7 +86,7 @@ class TaskerPluginsTest {
             secondsLeft = 0
             isActive = true
         })
-        advanceUntilIdle()
+        runCurrent()
 
         assertEquals(false, voiceOutput.stopped)
         assertEquals(listOf("ring"), voiceOutput.mediaUrls)
@@ -95,7 +95,7 @@ class TaskerPluginsTest {
         // Trigger StopRingingAction via its runner
         val result = StopRingingRunner().run(dummyContext, TaskerInput(Unit))
         assert(result is TaskerPluginResultSucess)
-        advanceUntilIdle()
+        runCurrent()
 
         // Should no longer be ringing
         assertEquals(true, voiceOutput.stopped)

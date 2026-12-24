@@ -8,6 +8,8 @@ import android.os.IBinder
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
+import com.example.ava.esphome.Connected
+import com.example.ava.esphome.Disconnected
 import com.example.ava.esphome.EspHomeDevice
 import com.example.ava.esphome.Stopped
 import com.example.ava.notifications.createVoiceSatelliteServiceNotification
@@ -17,6 +19,7 @@ import com.example.ava.nsd.registerVoiceSatelliteNsd
 import com.example.ava.settings.VoiceSatelliteSettings
 import com.example.ava.settings.VoiceSatelliteSettingsStore
 import com.example.ava.tasker.observeTaskerState
+import com.example.ava.updates.Updates
 import com.example.ava.utils.setTrustAllSSLCertificates
 import com.example.ava.utils.translate
 import com.example.ava.wakelocks.WifiWakeLock
@@ -24,6 +27,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.getAndUpdate
@@ -42,6 +46,9 @@ class VoiceSatelliteService() : LifecycleService() {
 
     @Inject
     lateinit var deviceBuilder: DeviceBuilder
+
+    @Inject
+    lateinit var updates: Updates
 
     private val wifiWakeLock = WifiWakeLock()
     private var voiceSatelliteNsd = AtomicReference<NsdRegistration?>(null)
@@ -80,6 +87,7 @@ class VoiceSatelliteService() : LifecycleService() {
         updateNotificationOnStateChanges()
         startNetworkSettingsObserver()
         startTaskerStateObserver()
+        startUpdates()
     }
 
     class VoiceSatelliteBinder(val service: VoiceSatelliteService) : Binder()
@@ -131,6 +139,16 @@ class VoiceSatelliteService() : LifecycleService() {
 
     private fun startTaskerStateObserver() = lifecycleScope.launch {
         _voiceSatellite.collectLatest { it?.observeTaskerState(this@VoiceSatelliteService) }
+    }
+
+    /** Looks for updates while the satellite runs, and doesn't interrupt it if it is in use. */
+    private fun startUpdates() = lifecycleScope.launch {
+        _voiceSatellite.collectLatest { satellite ->
+            if (satellite != null) updates.run(isBusy = {
+                satellite.voiceAssistant.state.first() !in listOf(Connected, Disconnected) ||
+                        satellite.voiceAssistant.allTimers.first().isNotEmpty()
+            })
+        }
     }
 
     private fun updateNotificationOnStateChanges() = _voiceSatellite

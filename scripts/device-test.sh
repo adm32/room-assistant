@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Runs the app on a rooted emulator and checks it the way Home Assistant uses it, then checks that
-# it comes back by itself. Usage: device-test.sh app.apk kill|reboot
+# it comes back by itself. Usage: device-test.sh app.apk kill|reboot|update
+# For update, old-app/ has an old version of the app that looks for updates on port 8000 of this
+# computer, and update.json is next to app.apk.
 # Needs adb and the Python package aioesphomeapi. Leaves screenshots and logs in device-test/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -53,7 +55,9 @@ check() { # Waits until the app answers like Home Assistant expects, and is allo
 
 adb root > /dev/null && sleep 3 && adb wait-for-device
 adb shell settings put global hide_error_dialogs 1 # Other apps on slow emulators freeze at times
-adb install -r "$APK"
+INSTALLED=$APK
+if [ "$SCENARIO" = update ]; then INSTALLED=$(ls old-app/*.apk); fi
+adb install -r "$INSTALLED"
 for permission in RECORD_AUDIO POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_CONNECT; do
   adb shell pm grant "$APP" "android.permission.$permission"
 done
@@ -94,6 +98,32 @@ case $SCENARIO in
     adb reboot && sleep 10 && adb wait-for-device
     until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
     check after-reboot
+    ;;
+  update)
+    # A new version of the app and a new version of the wake word, both at once
+    mkdir -p server && cp "$APK" update.json server/
+    python3 - <<'PYTHON'
+import json
+wake_word = json.load(open("app/src/main/assets/wakeWords/gemini.json"))
+json.dump({**wake_word, "version": 99, "model": "newer.tflite"}, open("server/gemini.json", "w"))
+PYTHON
+    cp app/src/main/assets/wakeWords/gemini.tflite server/newer.tflite
+    python3 -m http.server 8000 --directory server > "$OUT/server.txt" 2>&1 &
+    trap 'kill %1; finish' EXIT
+    sleep 1
+    python3 scripts/check-device.py --update
+    adb shell appops set "$APP" REQUEST_INSTALL_PACKAGES allow
+    adb shell am force-stop "$APP"
+    adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
+    for _ in $(seq 45); do
+      adb shell dumpsys package "$APP" | grep -q 'versionCode=1 ' || break
+      sleep 2
+    done
+    adb shell dumpsys package "$APP" | grep -E 'versionCode|versionName'
+    if adb shell dumpsys package "$APP" | grep -q 'versionCode=1 '; then echo "Not updated" && exit 1; fi
+    check after-update
+    adb shell cat "/data/data/$APP/files/wakeWords/gemini.json" | tee "$OUT/wake-word.json" && echo
+    grep -qE '"version": ?99' "$OUT/wake-word.json"
     ;;
 esac
 echo "All checks passed"

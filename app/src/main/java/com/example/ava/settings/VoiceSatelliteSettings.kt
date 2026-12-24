@@ -29,6 +29,7 @@ data class VoiceSatelliteSettings(
     val macAddress: String = DEFAULT_MAC_ADDRESS,
     val autoStart: Boolean = false,
     val trustAllSSLCerts: Boolean = false,
+    val autoUpdate: Boolean = true,
 )
 
 private val DEFAULT = VoiceSatelliteSettings()
@@ -77,6 +78,12 @@ interface VoiceSatelliteSettingsStore : SettingsStore<VoiceSatelliteSettings> {
         get() = setting(
             get = { this.trustAllSSLCerts },
             set = { copy(trustAllSSLCerts = it) })
+
+    /**
+     * Whether new versions of the app and its wake words are installed automatically.
+     */
+    val autoUpdate: SettingState<Boolean>
+        get() = setting(get = { autoUpdate }, set = { copy(autoUpdate = it) })
 
     /**
      * Ensures that a mac address has been generated and persisted.
