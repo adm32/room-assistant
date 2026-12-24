@@ -1,5 +1,9 @@
 name: Wake word Gemini
-on: push
+# Trains for about 1.5 hours. Push a change to start.txt to run it.
+on:
+  push:
+    branches: [wake-word-training]
+    paths: [start.txt]
 jobs:
   train:
     runs-on: ubuntu-latest
