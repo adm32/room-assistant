@@ -1,0 +1,33 @@
+name: Hungarian speech test
+on: push
+jobs:
+  speech:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: umbrel, args: ""}
+          - {name: whisper-turbo, args: "--stt-library faster-whisper --model turbo", few: 1}
+          - {name: whisper-small, args: "--stt-library faster-whisper --model small-int8", few: 1}
+    name: ${{ matrix.name }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Install and download
+        run: |
+          set -e; nproc; grep -m1 "model name" /proc/cpuinfo
+          pip -q install wyoming piper-tts soundfile scipy numpy jiwer hassil home-assistant-intents
+          HF=https://huggingface.co; get() { mkdir -p "$(dirname "$2")"; curl -sSfL --retry 5 "$1" -o "$2"; }
+          for v in hu/hu_HU/berta hu/hu_HU/anna hu/hu_HU/imre en/en_US/l2arctic; do l=$(echo $v | cut -d/ -f2); n=$(echo $v | cut -d/ -f3); for x in onnx onnx.json; do get $HF/rhasspy/piper-voices/resolve/main/$v/medium/$l-$n-medium.$x voices/$n.$x; done; done
+          for x in hu_hu/test en_us/dev; do l=$(dirname $x); get $HF/datasets/google/fleurs/resolve/main/data/$l/audio/$(basename $x).tar.gz $l.tgz; mkdir -p raw/$l; tar xzf $l.tgz -C raw/$l; get $HF/datasets/google/fleurs/resolve/main/data/$x.tsv raw/$l.tsv; done
+      - name: Start it like on the Umbrel
+        run: |
+          mkdir -p models && docker run -d --name stt --memory 3g --cpus 4 -p 127.0.0.1:10300:10300 -v $PWD/models:/data rhasspy/wyoming-whisper:3.13.0@sha256:7f7a34703ccf5ba6bb9343be6c9194caa9422ef2be0cdadb2ea577f092b3dfdd --language en --debug ${{ matrix.args }}
+          for i in $(seq 90); do python -c "import socket; socket.create_connection(('127.0.0.1',10300),2)" 2>/dev/null && break; sleep 5; done
+      - run: python test.py ${{ matrix.few }}
+      - if: always()
+        run: docker stats --no-stream; docker exec stt cat /sys/fs/cgroup/memory.peak || true; du -sh models; docker logs stt 2>&1 | grep -viE "^DEBUG.*(chunk|event)" | cut -c1-220 | head -40
