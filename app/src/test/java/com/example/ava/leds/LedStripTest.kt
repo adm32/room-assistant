@@ -9,7 +9,10 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
 class LedStripTest {
-    private class FakeLink(var failures: Int = 0) : LedLink {
+    private class FakeLink(
+        var failures: Int = 0,
+        val error: Exception = IOException("Test failure")
+    ) : LedLink {
         val sent = mutableListOf<List<String>>()
         var isConnected = false
 
@@ -17,7 +20,7 @@ class LedStripTest {
             isConnected = true
             if (failures > 0) {
                 failures--
-                throw IOException("Test failure")
+                throw error
             }
             sent += commands.map { it.hex() }
         }
@@ -44,6 +47,18 @@ class LedStripTest {
             advanceTimeBy(1.seconds)
             assertEquals(listOf(red.commands()), link.sent)
             assertEquals(red, strip.state.value)
+        }
+    }
+
+    @Test
+    fun should_survive_unexpected_errors() = FakeLink(3, IllegalStateException("Test failure")).let { link ->
+        testStrip(link) { strip ->
+            strip.set(red)
+            advanceTimeBy(10.seconds)
+            assertEquals(LedState(), strip.state.value)
+            strip.set(blue)
+            advanceTimeBy(1.seconds)
+            assertEquals(listOf(blue.commands()), link.sent)
         }
     }
 

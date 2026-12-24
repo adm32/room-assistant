@@ -1,5 +1,6 @@
 package com.example.ava.leds
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -56,7 +57,7 @@ class LedStrip(
                 _state.compareAndSet(requested, applied)
             idleDisconnect = scope.launch {
                 delay(IDLE_DISCONNECT_DELAY)
-                link.close()
+                disconnect()
             }
         }
     }
@@ -72,14 +73,23 @@ class LedStrip(
             } catch (e: SecurityException) {
                 Timber.e(e, "Missing the Bluetooth permission")
                 return false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Bluetooth has more ways to fail. A light must never stop the voice assistant.
+                Timber.e(e, "Unexpected LED strip error, attempt ${attempt + 1}")
             }
-            link.close()
+            disconnect()
         }
         return false
     }
 
+    private fun disconnect() {
+        runCatching { link.close() }.onFailure { Timber.e(it, "Failed to disconnect the LED strip") }
+    }
+
     override fun close() {
         scope.cancel()
-        link.close()
+        disconnect()
     }
 }
