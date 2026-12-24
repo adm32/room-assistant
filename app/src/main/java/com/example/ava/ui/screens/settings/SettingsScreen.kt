@@ -26,6 +26,7 @@ import com.example.ava.ui.screens.settings.components.SettingItem
 import com.example.ava.ui.screens.settings.components.SettingsList
 import com.example.ava.ui.screens.settings.components.SwitchSetting
 import com.example.ava.ui.screens.settings.components.TextSetting
+import com.example.ava.wakewords.models.Sensitivity
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,6 +101,22 @@ fun SettingsScreen(
                         viewModel.saveSecondWakeWord(it.id, microphoneState?.wakeWords)
                     }
                 }
+            )
+        }
+        item {
+            val names = mapOf(
+                Sensitivity.NORMAL to stringResource(R.string.sensitivity_normal),
+                Sensitivity.HIGH to stringResource(R.string.sensitivity_high),
+                Sensitivity.HIGHEST to stringResource(R.string.sensitivity_highest)
+            )
+            SelectSetting(
+                name = stringResource(R.string.label_sensitivity),
+                description = stringResource(R.string.description_sensitivity),
+                selected = microphoneState?.sensitivity,
+                items = Sensitivity.entries,
+                enabled = enabled,
+                value = { names[it] ?: "" },
+                onConfirmRequest = { if (it != null) viewModel.saveSensitivity(it) }
             )
         }
         item {

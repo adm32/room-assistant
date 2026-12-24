@@ -3,6 +3,7 @@ package com.example.ava.settings
 import android.content.Context
 import androidx.core.net.toUri
 import androidx.datastore.dataStoreFile
+import com.example.ava.wakewords.models.Sensitivity
 import com.example.ava.wakewords.providers.AssetWakeWordProvider
 import com.example.ava.wakewords.providers.DocumentTreeWakeWordProvider
 import dagger.Module
@@ -22,6 +23,7 @@ private const val SETTINGS_FILE_NAME = "microphone_settings.json"
 data class MicrophoneSettings(
     val wakeWord: String = "okay_nabu",
     val secondWakeWord: String? = null,
+    val sensitivity: Sensitivity = Sensitivity.HIGH,
     val stopWord: String = "stop",
     val customWakeWordLocation: String? = null,
     val muted: Boolean = false
@@ -58,6 +60,12 @@ interface MicrophoneSettingsStore : SettingsStore<MicrophoneSettings> {
      */
     val secondWakeWord: SettingState<String?>
         get() = setting(get = { secondWakeWord }, set = { copy(secondWakeWord = it) })
+
+    /**
+     * How easily the wake words are heard.
+     */
+    val sensitivity: SettingState<Sensitivity>
+        get() = setting(get = { sensitivity }, set = { copy(sensitivity = it) })
 
     /**
      * The stop word to use for stop word detection.

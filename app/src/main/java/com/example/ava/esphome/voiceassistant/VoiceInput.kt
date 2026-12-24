@@ -3,6 +3,7 @@ package com.example.ava.esphome.voiceassistant
 import com.example.ava.esphome.microphone.Microphone
 import com.example.ava.esphome.wakeword.WakeWord
 import com.example.ava.settings.SettingState
+import com.example.ava.wakewords.models.Sensitivity
 import com.example.ava.wakewords.models.WakeWordWithId
 import com.google.protobuf.ByteString
 import kotlinx.coroutines.CoroutineDispatcher
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
@@ -73,6 +75,8 @@ class VoiceInputImpl(
     override val activeWakeWords: SettingState<List<String>>,
     override val activeStopWords: SettingState<List<String>>,
     override val muted: SettingState<Boolean>,
+    /** How easily the wake words are heard, stop words don't change. */
+    private val sensitivity: Flow<Sensitivity> = flowOf(Sensitivity.NORMAL),
     /** Whether to stream the audio since the wake word, which includes the wake sound if enabled. */
     private val streamFromWakeWord: suspend () -> Boolean = { true },
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
@@ -94,11 +98,13 @@ class VoiceInputImpl(
     private val currentInput = combine(
         microphone,
         activeWakeWords,
-        activeStopWords
-    ) { microphone, activeWakeWords, activeStopWords ->
+        activeStopWords,
+        sensitivity
+    ) { microphone, activeWakeWords, activeStopWords, sensitivity ->
         InputConfig(
             microphone = microphone,
             activeWakeWords = getAvailableWakeWords().filter { it.id in activeWakeWords }
+                .map { sensitivity.applyTo(it) }
                 .associateBy { it.id },
             activeStopWords = getAvailableStopWords().filter { it.id in activeStopWords }
                 .associateBy { it.id }

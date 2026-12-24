@@ -48,6 +48,11 @@
     <string name="led_test_try_next">No, try others</string>
     <string name="label_voice_satellite_first_wake_word">Wake word 1</string>
     <string name="label_voice_satellite_second_wake_word">Wake word 2</string>
+    <string name="label_sensitivity">Wake word sensitivity</string>
+    <string name="description_sensitivity">Higher hears you from farther away and when you face another way, but wakes by mistake more often</string>
+    <string name="sensitivity_normal">Normal</string>
+    <string name="sensitivity_high">High</string>
+    <string name="sensitivity_highest">Very high</string>
     <string name="label_voice_satellite_wake_sound">Wake sound</string>
     <string name="description_voice_satellite_wake_sound">Play a sound when the satellite is woken by a wake word</string>
     <string name="label_custom_wake_sound">Custom wake sound</string>

@@ -144,6 +144,7 @@ class DeviceBuilder @Inject constructor(
         activeWakeWords = activeWakeWords,
         activeStopWords = activeStopWords,
         muted = muted,
+        sensitivity = sensitivity,
         // People wait for the wake sound before they speak, and it shouldn't be recorded
         streamFromWakeWord = { !playerSettingsStore.enableWakeSound.get() }
     )

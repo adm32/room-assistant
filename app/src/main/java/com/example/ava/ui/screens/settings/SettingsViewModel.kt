@@ -15,6 +15,7 @@ import com.example.ava.settings.availableWakeWords
 import com.example.ava.settings.defaultErrorSound
 import com.example.ava.settings.defaultTimerFinishedSound
 import com.example.ava.settings.defaultWakeSound
+import com.example.ava.wakewords.models.Sensitivity
 import com.example.ava.wakewords.models.WakeWordWithId
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -28,6 +29,7 @@ data class MicrophoneState(
     val wakeWord: WakeWordWithId,
     val secondWakeWord: WakeWordWithId?,
     val wakeWords: List<WakeWordWithId>,
+    val sensitivity: Sensitivity,
     val customWakeWordLocation: Uri?
 )
 
@@ -50,6 +52,7 @@ class SettingsViewModel @Inject constructor(
                 wakeWord.id == settings.secondWakeWord
             },
             wakeWords = wakeWords,
+            sensitivity = settings.sensitivity,
             customWakeWordLocation = settings.customWakeWordLocation?.toUri()
         )
     }
@@ -97,6 +100,10 @@ class SettingsViewModel @Inject constructor(
                 Timber.w("Cannot save unknown wake word: $wakeWordId")
             }
         }
+
+    fun saveSensitivity(sensitivity: Sensitivity) = viewModelScope.launch {
+        microphoneSettingsStore.sensitivity.set(sensitivity)
+    }
 
     fun saveCustomWakeWordDirectory(uri: Uri?) = viewModelScope.launch {
         if (uri != null) {
