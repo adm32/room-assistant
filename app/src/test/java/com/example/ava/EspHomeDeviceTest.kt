@@ -1,15 +1,15 @@
 package com.example.ava
 
 import com.example.ava.esphome.EspHomeDevice
-import com.example.ava.esphome.entities.ButtonEntity
+import com.example.ava.esphome.entities.SwitchEntity
 import com.example.ava.esphome.voiceassistant.VoiceAssistant
 import com.example.ava.server.Server
 import com.example.ava.stubs.StubVoiceInput
 import com.example.ava.stubs.StubVoiceOutput
 import com.example.esphomeproto.api.PingResponse
-import com.example.esphomeproto.api.buttonCommandRequest
 import com.example.esphomeproto.api.deviceInfoResponse
 import com.example.esphomeproto.api.pingRequest
+import com.example.esphomeproto.api.switchCommandRequest
 import com.google.protobuf.MessageLite
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,12 +40,14 @@ class EspHomeDeviceTest {
             server = server,
             deviceInfo = deviceInfoResponse { },
             voiceAssistant = VoiceAssistant(coroutineContext, StubVoiceInput(), StubVoiceOutput()),
-            entities = listOf(ButtonEntity(1, "Broken", "broken", "") { error("The lamp is gone") })
+            entities = listOf(
+                SwitchEntity(1, "Broken", "broken", getState = MutableStateFlow(false)) { error("The lamp is gone") }
+            )
         )
         device.start()
         runCurrent()
 
-        server.received.emit(buttonCommandRequest { key = 1 })
+        server.received.emit(switchCommandRequest { key = 1; state = true })
         server.received.emit(pingRequest { })
         runCurrent()
 

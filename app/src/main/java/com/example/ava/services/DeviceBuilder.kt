@@ -13,7 +13,6 @@ import com.example.ava.esphome.android.logger.TimberLogger
 import com.example.ava.esphome.android.mediaplayer.media3MediaPlayer
 import com.example.ava.esphome.android.microphone.audioRecordMicrophoneFlow
 import com.example.ava.esphome.android.wakeword.MicroWakeWord
-import com.example.ava.esphome.entities.ButtonEntity
 import com.example.ava.esphome.entities.Entity
 import com.example.ava.esphome.entities.LightEntity
 import com.example.ava.esphome.entities.MediaPlayerEntity
@@ -39,9 +38,6 @@ import com.example.ava.settings.PlayerSettingsStore
 import com.example.ava.settings.VoiceSatelliteSettingsStore
 import com.example.ava.settings.availableStopWords
 import com.example.ava.settings.availableWakeWords
-import com.example.ava.tv.InfraredSender
-import com.example.ava.tv.SamsungKey
-import com.example.ava.tv.TvMuter
 import com.example.ava.ui.screens.settings.audioSources
 import com.example.ava.updates.UpdateStatus
 import com.example.ava.updates.Updates
@@ -49,7 +45,6 @@ import com.example.ava.wakewords.models.Sensitivity
 import com.example.esphomeproto.api.VoiceAssistantFeature
 import com.example.esphomeproto.api.deviceInfoResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
@@ -68,15 +63,7 @@ class DeviceBuilder @Inject constructor(
         val satelliteSettings = satelliteSettingsStore.get()
         // Need a reference to voiceOutput as it needs to be passed to
         // both the VoiceAssistant and MediaPlayerEntity
-        val infrared = InfraredSender.find(context)
-        val tvMuter = infrared?.let { sender ->
-            TvMuter(
-                scope = CoroutineScope(coroutineContext),
-                isEnabled = { playerSettingsStore.muteTv.get() },
-                press = { sender.press(it) }
-            )
-        }
-        val voiceOutput = playerSettingsStore.toVoiceOutput(duckingChanged = { tvMuter?.setQuiet(it) })
+        val voiceOutput = playerSettingsStore.toVoiceOutput()
         val wakeWord = MicroWakeWord()
         return EspHomeDevice(
             coroutineContext = coroutineContext,
@@ -129,7 +116,7 @@ class DeviceBuilder @Inject constructor(
                     getState = playerSettingsStore.repeatTimerFinishedSound
                 ) { playerSettingsStore.repeatTimerFinishedSound.set(it) }
             ) + ledSettingsStore.get().strips.toLightEntities(coroutineContext, satelliteSettings.serverPort + 1) +
-                    tvEntities(infrared, tvMuter) + tuningEntities(wakeWord)
+                    tuningEntities(wakeWord)
         )
     }
 
@@ -225,30 +212,6 @@ class DeviceBuilder @Inject constructor(
         }
     }
 
-    /** The keys of a Samsung TV remote, if the phone has an infrared sender. */
-    private fun tvEntities(sender: InfraredSender?, muter: TvMuter?): List<Entity> {
-        if (sender == null) return emptyList()
-        return listOf(
-            SwitchEntity(
-                key = 2005,
-                name = "Mute TV While Listening",
-                objectId = "mute_tv_while_listening",
-                getState = playerSettingsStore.muteTv
-            ) { playerSettingsStore.muteTv.set(it) }
-        ) + SamsungKey.entries.map {
-            ButtonEntity(
-                key = 1000 + it.ordinal, // Leaves room for LED strips
-                name = it.title,
-                objectId = it.title.lowercase().replace(' ', '_'),
-                icon = it.icon,
-                onPress = {
-                    sender.press(it)
-                    muter?.onPressed(it)
-                }
-            )
-        }
-    }
-
     private fun MicrophoneSettingsStore.toVoiceInput(wakeWord: WakeWord) = VoiceInputImpl(
         microphone = audioProcessingSettingsStore.toMicrophone(),
         wakeWord = wakeWord,
@@ -269,9 +232,7 @@ class DeviceBuilder @Inject constructor(
         useSpeakerphone = speakerphone
     )
 
-    private suspend fun PlayerSettingsStore.toVoiceOutput(
-        duckingChanged: (Boolean) -> Unit
-    ): VoiceOutputImpl {
+    private suspend fun PlayerSettingsStore.toVoiceOutput(): VoiceOutputImpl {
         val playerSettings = get()
         return VoiceOutputImpl(
             ttsPlayer = context.media3MediaPlayer(
@@ -293,7 +254,6 @@ class DeviceBuilder @Inject constructor(
             errorSound = { errorSound.get() },
             volume = playerSettings.volume,
             muted = playerSettings.muted,
-            duckingChanged = duckingChanged
         )
     }
 }
