@@ -109,8 +109,10 @@ class LedStripTest {
                 strip.follow(color(it / 100f) { shown++ })
                 advanceTimeBy(10.milliseconds)
             }
-            // Every second one, because the strip needs 20 ms for each, and never the other commands
-            assertEquals(50, shown, "colours shown")
+            advanceTimeBy(100.milliseconds)
+            // Every second one and the last, because the strip needs 20 ms for each, and never the
+            // other commands
+            assertEquals(51, shown, "colours shown")
             assertEquals(true, link.sent.all { it.size == 1 })
             assertEquals(true, link.isHurrying)
             assertEquals(red, strip.state.value)
