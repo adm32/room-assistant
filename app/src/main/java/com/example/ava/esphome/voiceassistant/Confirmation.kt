@@ -41,7 +41,8 @@ private val QUESTION = setOf(
  * @param request What the user said, if known.
  */
 fun isConfirmation(reply: String, request: String = ""): Boolean {
-    if ('?' in reply || words(request).firstOrNull() in QUESTION) return false
+    // The request can begin with the wake word, which may have been misheard as two words
+    if ('?' in reply || words(request).take(3).any { it in QUESTION }) return false
     val sentences = reply.split(SENTENCE_END).map { words(it) }.filter { it.isNotEmpty() }
     return sentences.isNotEmpty() && sentences.all { sentence ->
         sentence.none { WORTH_SAYING.matches(it) } &&

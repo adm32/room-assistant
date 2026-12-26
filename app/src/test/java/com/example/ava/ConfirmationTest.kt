@@ -51,6 +51,9 @@ class ConfirmationTest {
     fun should_speak_answers_to_questions() {
         assertEquals(false, isConfirmation("A lámpa bekapcsolva", "Mi a helyzet a lámpával?"))
         assertEquals(false, isConfirmation("Turned off the lights", "What did you do?"))
+        assertEquals(false, isConfirmation("A lámpa bekapcsolva", "Gemini, mi a helyzet a lámpával?"))
+        assertEquals(false, isConfirmation("A lámpa bekapcsolva", "Ge mini mi a helyzet a lámpával"))
+        assertEquals(true, isConfirmation("Felkapcsoltam a lámpát.", "Gemini kapcsold fel a lámpát"))
         assertEquals(true, isConfirmation("Felkapcsoltam a lámpát.", "Fel tudod kapcsolni a lámpát?"))
         assertEquals(true, isConfirmation("Turned on the light", "Can you turn on the lamp?"))
     }
