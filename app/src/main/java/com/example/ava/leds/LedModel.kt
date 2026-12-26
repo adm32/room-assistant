@@ -45,6 +45,20 @@ class LedModel(
         else listOf(off.toCommand())
 
     /**
+     * Only the commands that get the strip from what it [shown] shows to [state], because each one
+     * takes time. All of them if that is unknown, or if the same is asked for again: then the strip
+     * probably missed something.
+     */
+    fun commands(state: LedState, shown: LedState?): List<ByteArray> {
+        if (shown == null || !shown.on || !state.on || shown == state) return commands(state)
+        val isSameColor = shown.copy(brightness = state.brightness) == state
+        return listOfNotNull(
+            color.takeIf { !isSameColor },
+            brightness.takeIf { shown.brightness != state.brightness }
+        ).map { it.toCommand(state) }
+    }
+
+    /**
      * Models with other commands, the most likely ones first. The name doesn't always tell which
      * commands a controller understands.
      */

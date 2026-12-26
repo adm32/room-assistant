@@ -23,7 +23,7 @@ private val CONNECT_TIMEOUT = 15.seconds
 private val WRITE_TIMEOUT = 3.seconds
 
 // The controllers drop commands that arrive too quickly after each other
-private val COMMAND_PAUSE = 150.milliseconds
+internal val COMMAND_PAUSE = 150.milliseconds
 private val HANDSHAKE_PAUSE = 1.seconds
 
 /** The controller doesn't have the characteristic that the model's commands are written to. */
@@ -32,8 +32,17 @@ class UnsupportedModelException(model: LedModel) :
 
 /** Sends commands to an LED controller. */
 interface LedLink {
-    /** Sends the commands in order, connecting first if needed. Throws an IOException on failure. */
-    suspend fun send(commands: List<ByteArray>)
+    val isConnected: Boolean
+
+    /**
+     * Sends the commands in order with a [pause] after each, connecting first if needed. Throws an
+     * IOException on failure.
+     */
+    suspend fun send(commands: List<ByteArray>, pause: Duration = COMMAND_PAUSE)
+
+    /** Makes the connection as quick as possible, for many commands in a row. */
+    fun hurry(isHurrying: Boolean) {}
+
     fun close()
 }
 
@@ -85,9 +94,18 @@ class BluetoothLedLink(
 
     private var connection: Connection? = null
 
-    override suspend fun send(commands: List<ByteArray>) {
+    override val isConnected get() = connection?.callback?.isConnected == true
+
+    override suspend fun send(commands: List<ByteArray>, pause: Duration) {
         val connection = connection?.takeIf { it.callback.isConnected } ?: connect()
-        commands.forEach { connection.write(it, COMMAND_PAUSE) }
+        commands.forEach { connection.write(it, pause) }
+    }
+
+    override fun hurry(isHurrying: Boolean) {
+        connection?.gatt?.requestConnectionPriority(
+            if (isHurrying) BluetoothGatt.CONNECTION_PRIORITY_HIGH
+            else BluetoothGatt.CONNECTION_PRIORITY_BALANCED
+        )
     }
 
     override fun close() {

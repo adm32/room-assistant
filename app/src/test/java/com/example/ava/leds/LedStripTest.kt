@@ -1,11 +1,14 @@
 package com.example.ava.leds
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
 import kotlin.test.assertEquals
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class LedStripTest {
@@ -14,15 +17,21 @@ class LedStripTest {
         val error: Exception = IOException("Test failure")
     ) : LedLink {
         val sent = mutableListOf<List<String>>()
-        var isConnected = false
+        override var isConnected = false
+        var isHurrying = false
 
-        override suspend fun send(commands: List<ByteArray>) {
+        override suspend fun send(commands: List<ByteArray>, pause: Duration) {
             isConnected = true
             if (failures > 0) {
                 failures--
                 throw error
             }
             sent += commands.map { it.hex() }
+            delay(pause * commands.size)
+        }
+
+        override fun hurry(isHurrying: Boolean) {
+            this.isHurrying = isHurrying
         }
 
         override fun close() {
@@ -47,6 +56,115 @@ class LedStripTest {
             advanceTimeBy(1.seconds)
             assertEquals(listOf(red.commands()), link.sent)
             assertEquals(red, strip.state.value)
+        }
+    }
+
+    @Test
+    fun should_send_only_what_changes() = FakeLink().let { link ->
+        testStrip(link) { strip ->
+            strip.set(red)
+            advanceTimeBy(1.seconds)
+            strip.set(blue)
+            advanceTimeBy(1.seconds)
+            strip.set(blue.copy(brightness = 0.5f))
+            advanceTimeBy(1.seconds)
+            strip.set(blue.copy(on = false))
+            advanceTimeBy(1.seconds)
+            strip.set(blue)
+            advanceTimeBy(1.seconds)
+            val all = blue.commands()
+            assertEquals(
+                listOf(
+                    red.commands(), listOf(all[1]), listOf(blue.copy(brightness = 0.5f).commands()[2]),
+                    blue.copy(on = false).commands(), all
+                ),
+                link.sent
+            )
+        }
+    }
+
+    @Test
+    fun should_send_everything_after_connecting_again() = FakeLink().let { link ->
+        testStrip(link) { strip ->
+            strip.set(red)
+            advanceTimeBy(1.seconds)
+            link.isConnected = false
+            strip.set(blue)
+            advanceTimeBy(1.seconds)
+            assertEquals(listOf(red.commands(), blue.commands()), link.sent)
+        }
+    }
+
+    private fun color(blue: Float, onShown: () -> Unit = {}) =
+        FollowedColor(0f, 0f, blue, 20.milliseconds, onShown)
+
+    @Test
+    fun should_follow_colors_and_go_back() = FakeLink().let { link ->
+        testStrip(link) { strip ->
+            strip.set(red)
+            advanceTimeBy(1.seconds)
+            link.sent.clear()
+            var shown = 0
+            repeat(100) {
+                strip.follow(color(it / 100f) { shown++ })
+                advanceTimeBy(10.milliseconds)
+            }
+            // Every second one, because the strip needs 20 ms for each, and never the other commands
+            assertEquals(50, shown, "colours shown")
+            assertEquals(true, link.sent.all { it.size == 1 })
+            assertEquals(true, link.isHurrying)
+            assertEquals(red, strip.state.value)
+
+            link.sent.clear()
+            advanceTimeBy(FOLLOW_TIMEOUT + 1.seconds)
+            assertEquals(listOf(listOf(red.commands()[1])), link.sent)
+            assertEquals(false, link.isHurrying)
+        }
+    }
+
+    @Test
+    fun should_not_follow_while_off() = FakeLink().let { link ->
+        testStrip(link) { strip ->
+            strip.set(red)
+            advanceTimeBy(1.seconds)
+            strip.follow(color(1f))
+            advanceTimeBy(100.milliseconds)
+            strip.set(red.copy(on = false))
+            advanceTimeBy(1.seconds)
+            link.sent.clear()
+            strip.follow(color(0.5f))
+            advanceTimeBy(1.seconds)
+            assertEquals(emptyList(), link.sent)
+        }
+    }
+
+    @Test
+    fun should_go_on_following_after_errors() = FakeLink().let { link ->
+        testStrip(link) { strip ->
+            strip.set(red)
+            advanceTimeBy(1.seconds)
+            link.sent.clear()
+            link.failures = 1
+            strip.follow(color(0.2f))
+            advanceTimeBy(100.milliseconds)
+            strip.follow(color(1f))
+            advanceTimeBy(2.seconds)
+            assertEquals(listOf(blue.commands()), link.sent)
+        }
+    }
+
+    @Test
+    fun should_count_chosen_colors() = FakeLink().let { link ->
+        testStrip(link) { strip ->
+            strip.set(red)
+            val choices = strip.colorChoices
+            strip.set(red.copy(on = false))
+            strip.set(red.copy(brightness = 0.5f, green = 0.01f))
+            strip.follow(color(1f))
+            advanceTimeBy(1.seconds)
+            assertEquals(choices, strip.colorChoices)
+            strip.set(blue)
+            assertEquals(choices + 1, strip.colorChoices)
         }
     }
 

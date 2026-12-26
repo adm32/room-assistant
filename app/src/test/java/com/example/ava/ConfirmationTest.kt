@@ -1,10 +1,24 @@
 package com.example.ava
 
 import com.example.ava.esphome.voiceassistant.isConfirmation
+import com.example.ava.esphome.voiceassistant.isErrorReport
 import org.junit.Test
 import kotlin.test.assertEquals
 
 class ConfirmationTest {
+    @Test
+    fun should_recognize_error_reports() {
+        listOf(
+            "Sorry, I had a problem talking to Google Generative AI: 503 UNAVAILABLE. {'error': {'code': 503}}",
+            "Sorry, I had a problem getting a response from Google Generative AI.",
+            "Error: 429 RESOURCE_EXHAUSTED"
+        ).forEach { assertEquals(true, isErrorReport(it), it) }
+        listOf(
+            "", "OK.", "Sajnálom, ezt nem értettem.", "Hiba történt a lámpával.", "503 forint.",
+            "A 404 egy hibakód, azt jelenti, hogy az oldal nem található.", "The bus 500 leaves at 5."
+        ).forEach { assertEquals(false, isErrorReport(it), it) }
+    }
+
     @Test
     fun should_recognize_confirmations() = listOf(
         // Home Assistant's own replies

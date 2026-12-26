@@ -51,3 +51,11 @@ fun isConfirmation(reply: String, request: String = ""): Boolean {
 
 private fun words(text: String) =
     text.lowercase().replace('’', '\'').split(NOT_LETTERS).filter { it.isNotEmpty() }
+
+/** What Home Assistant says if the service that answers has a problem, often with technical details. */
+private val ERROR_REPORT = Regex(
+    "Google Generative AI|\\b[45]\\d\\d [A-Z]+(_[A-Z]+)*\\b|\\{\\s*['\"](error|code)['\"]"
+)
+
+/** Whether [reply] is a technical error message, which nobody wants to hear read aloud. */
+fun isErrorReport(reply: String) = ERROR_REPORT.containsMatchIn(reply)

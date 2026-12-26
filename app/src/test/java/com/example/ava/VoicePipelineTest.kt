@@ -90,6 +90,42 @@ class VoicePipelineTest {
         handleEvent(voiceAssistantEventResponse { eventType = type })
 
     @Test
+    fun should_not_speak_error_reports() = runTest {
+        val states = mutableListOf<EspHomeState>()
+        var ended = 0
+        var errors = 0
+        var played = 0
+        val pipeline = createPipeline(
+            voiceOutput = object : StubVoiceOutput() {
+                override fun playTTS(ttsUrl: String, onCompletion: () -> Unit) {
+                    played++
+                }
+
+                override suspend fun playErrorSound(onCompletion: () -> Unit) {
+                    errors++
+                    onCompletion()
+                }
+            },
+            stateChanged = { states += it },
+            ended = { ended++ }
+        )
+        pipeline.handle(VoiceAssistantEvent.VOICE_ASSISTANT_RUN_START)
+        for ((type, name, value) in listOf(
+            Triple(VoiceAssistantEvent.VOICE_ASSISTANT_TTS_START, "text", "Google Generative AI: 503 UNAVAILABLE."),
+            Triple(VoiceAssistantEvent.VOICE_ASSISTANT_TTS_END, "url", "reply"),
+            Triple(VoiceAssistantEvent.VOICE_ASSISTANT_RUN_END, "", "")
+        )) pipeline.handleEvent(voiceAssistantEventResponse {
+            eventType = type
+            data += voiceAssistantEventData { this.name = name; this.value = value }
+        })
+        advanceUntilIdle()
+
+        assertEquals(listOf(0, 1, 1), listOf(played, errors, ended))
+        assertTrue(states.any { it is VoiceError })
+        assertEquals(Connected, states.last())
+    }
+
+    @Test
     fun should_give_up_if_home_assistant_does_not_answer() = runTest {
         val states = mutableListOf<EspHomeState>()
         var ended = 0

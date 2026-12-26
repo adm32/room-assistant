@@ -29,6 +29,7 @@ import com.example.ava.esphome.voiceassistant.VoiceOutputImpl
 import com.example.ava.esphome.wakeword.WakeWord
 import com.example.ava.leds.BluetoothLedLink
 import com.example.ava.leds.LedStrip
+import com.example.ava.leds.ScreenColors
 import com.example.ava.server.ServerImpl
 import com.example.ava.settings.AudioProcessingSettingsStore
 import com.example.ava.settings.LedSettingsStore
@@ -126,7 +127,7 @@ class DeviceBuilder @Inject constructor(
                     objectId = "repeat_timer_sound",
                     getState = playerSettingsStore.repeatTimerFinishedSound
                 ) { playerSettingsStore.repeatTimerFinishedSound.set(it) }
-            ) + ledSettingsStore.get().strips.mapNotNull { it.toLightEntity(coroutineContext) } +
+            ) + ledSettingsStore.get().strips.toLightEntities(coroutineContext, satelliteSettings.serverPort + 1) +
                     tvEntities(infrared, tvMuter) + tuningEntities(wakeWord)
         )
     }
@@ -194,22 +195,33 @@ class DeviceBuilder @Inject constructor(
         )
     )
 
-    /** The light for an LED strip, null if it isn't supported. */
-    private fun LedStripSettings.toLightEntity(coroutineContext: CoroutineContext): LightEntity? {
-        val model = model ?: return null
-        val strip = LedStrip(
-            coroutineContext = coroutineContext,
-            model = model,
-            link = BluetoothLedLink(context, address, model)
-        )
-        return LightEntity(
-            key = 3 + number, // After the entities above
-            name = if (number == 1) "LED Strip" else "LED Strip $number",
-            objectId = if (number == 1) "led_strip" else "led_strip_$number",
-            state = strip.state,
-            setState = { strip.set(it) },
-            onClose = { strip.close() }
-        )
+    /**
+     * The lights for the LED strips that are supported. They can also show the colours of a computer's
+     * screen, which arrive at [screenPort].
+     */
+    private fun List<LedStripSettings>.toLightEntities(
+        coroutineContext: CoroutineContext,
+        screenPort: Int
+    ): List<LightEntity> {
+        val strips = mapNotNull { settings ->
+            settings.model?.let { settings to LedStrip(coroutineContext, it, BluetoothLedLink(context, settings.address, it)) }
+        }
+        if (strips.isEmpty()) return emptyList()
+        val screenColors = ScreenColors(coroutineContext, screenPort, strips.map { it.second })
+        return strips.map { (settings, strip) ->
+            val number = settings.number
+            LightEntity(
+                key = 3 + number, // After the entities above
+                name = if (number == 1) "LED Strip" else "LED Strip $number",
+                objectId = if (number == 1) "led_strip" else "led_strip_$number",
+                state = strip.state,
+                setState = { strip.set(it) },
+                onClose = {
+                    screenColors.close()
+                    strip.close()
+                }
+            )
+        }
     }
 
     /** The keys of a Samsung TV remote, if the phone has an infrared sender. */

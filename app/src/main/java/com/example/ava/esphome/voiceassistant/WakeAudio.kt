@@ -4,8 +4,9 @@ import com.google.protobuf.ByteString
 
 private const val BYTES_PER_MILLISECOND = 32 // 16 kHz, 16-bit, mono
 
-// Wake words are detected slightly after they end, when the command may have started already
-internal const val BYTES_BEFORE_DETECTION = 100 * BYTES_PER_MILLISECOND
+// Wake words are detected after they end, when the command may have started already: about 70 ms
+// later if someone speaks slowly, but 160 ms and more if they rush
+internal const val BYTES_BEFORE_DETECTION = 250 * BYTES_PER_MILLISECOND
 
 // Streaming normally starts a moment after the detection. If it doesn't, nobody needs the audio.
 internal const val MAX_BYTES_AFTER_DETECTION = 3000 * BYTES_PER_MILLISECOND

@@ -147,6 +147,7 @@ class VoicePipeline(
                 // TTS response is being generated
                 updateState(Responding)
                 val reply = voiceEvent.dataList.firstOrNull { data -> data.name == "text" }?.value ?: ""
+                if (isErrorReport(reply)) return onError("reply", reply)
                 stayQuiet = !continueConversation && isConfirmation(reply, request) && quietAfterCommands()
             }
 

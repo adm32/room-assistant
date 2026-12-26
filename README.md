@@ -72,6 +72,13 @@ You can change these in Home Assistant on the phone's device page, without touch
 3. Press **Stop** and **Start** on the home screen. The lights then show up in Home Assistant as
    LED Strip, LED Strip 2 and so on, and you can rename them there.
 
+The phone stays connected to the strips, so they react at once. To use their own app, press **Stop**
+first.
+
+A computer in the same network can make the strips follow the colours of its screen. It sends them
+straight to the phone, on the port after the one for Home Assistant (normally UDP 6054).
+`leds/ScreenColors.kt` describes the messages. Choosing a colour in Home Assistant ends it.
+
 Supported are strips with a Bluetooth name that starts with `ELK-BLE`, `ELK-BTC`, `ELK-BULB`,
 `ELK-LAMPL`, `MELK`, `LEDBLE`, `LED-`, `JACKYLED` or `XROCKER`. They usually come with the apps Lotus
 Lantern, duoCo Strip or similar. The app also lists the names of strips it doesn't support.
