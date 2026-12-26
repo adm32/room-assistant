@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
 import kotlin.test.assertEquals
+import kotlin.time.Duration
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -20,7 +21,9 @@ class LedTestTest {
             openLinks++
         }
 
-        override suspend fun send(commands: List<ByteArray>) {
+        override val isConnected = true
+
+        override suspend fun send(commands: List<ByteArray>, pause: Duration) {
             if (linkModel.characteristicUuid != model.characteristicUuid)
                 throw UnsupportedModelException(linkModel)
             if (failures > 0) {
