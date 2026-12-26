@@ -9,7 +9,7 @@ The code that made `app/src/main/assets/wakeWords/gemini.tflite` on `main`. It i
 - `check.py`: counts missed calls and wrong wakes, next to the model in the app
 
 It learns from voices of about 20 languages, some of them angry, sleepy or whispering, and from speech
-that is made faster, slower, higher, deeper, shouted or whispered, or comes from someone who walks around.
+that is made faster, slower, higher, deeper, shouted or whispered, comes from someone who walks around, or runs straight into the command.
 
 To train again, change `start.txt` and push. It takes about 1.5 hours on GitHub. The models and
 results are then also on a branch named `tmp/wake-results-` and the number of the run. Each job prints its

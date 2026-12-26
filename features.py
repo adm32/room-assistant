@@ -32,6 +32,22 @@ def whisper(a, rng=np.random):
     out = istft(size * n / (np.abs(n) + 1e-9) * np.clip(f / 900, 0.05, 1)[:, None], 16000, nperseg=400, noverlap=300)[1]
     return (np.resize(out, len(a)) / (np.abs(out).max() + 1e-6) * np.abs(a).max()).astype(np.float32)
 def shout(a): return (np.tanh(np.append(a[0], a[1:] - 0.7 * a[:-1]) / (np.abs(a).max() + 1e-6) * 6) * 0.5).astype(np.float32)
+def faster(a, speed):
+    """The same voice speaking faster: leaves out pieces where the sound repeats itself."""
+    n, hop, seek = 400, 200, 100; size = int(len(a) / speed); a = np.concatenate([np.zeros(seek), a, np.zeros(3 * n)]); out = np.zeros(size + 2 * n); window = np.hanning(n + 1)[:n]; start = seek
+    for k in range(size // hop + 1):
+        if k:
+            want = min(int(k * hop * speed), len(a) - n - 2 * seek - 1); start = want + int(np.argmax(np.correlate(a[want:want + 2 * seek + n], a[start + hop:start + hop + n], "valid")[:2 * seek])) if start + hop + n <= len(a) else want
+        out[k * hop:k * hop + n] += a[start:start + n] * window
+    return out[:size].astype(np.float32)
+def hurried(a, speed=None):
+    """Someone who rushes: faster, and often the end of the word is nearly swallowed."""
+    speed = min(speed or random.uniform(1.15, 1.9), max(1, len(a) / 3500)); a = faster(a, speed)
+    if random.random() < 0.4: a = a * np.linspace(1, 10 ** (-random.uniform(3, 14) / 20), len(a), dtype=np.float32)
+    return a.astype(np.float32)
+def attach(a, b, overlap):
+    """Two words without a pause: the end of the first one melts into the second."""
+    n = min(overlap, len(a), len(b)); fade = np.linspace(0, 1, n, dtype=np.float32); return np.concatenate([a[:len(a) - n], a[len(a) - n:] * (1 - fade) + b[:n] * fade, b[n:]]).astype(np.float32)
 def odd(a):
     """Someone who makes a strange voice."""
     x = random.random()
@@ -65,10 +81,12 @@ def build(job):
         def spectrograms():
             for _ in range(repeat):
                 for f in files:
-                    a = odd(trim(load(f))); a = a / np.abs(a).max() * 0.5; after = int(random.uniform(0.17, 0.22) * 16000); tail = np.zeros(after, np.float32)
+                    a = trim(load(f)); a = odd(hurried(a) if random.random() < 0.4 else a); a = a / np.abs(a).max() * 0.5; after = int(random.uniform(0.17, 0.22) * 16000); tail = np.zeros(after, np.float32)
                     if random.random() < 0.4:  # A command that starts right after the name
                         s = trim(load(random.choice(speech))); gap = int(random.uniform(0, 0.15) * 16000); s = s[:after - gap]; s = s / max(0.01, np.abs(s).max()) * 0.4; tail[gap:gap + len(s)] = s
                     parts = [a, tail]
+                    if random.random() < 0.3:  # Everything in one breath
+                        s = load(random.choice(speech)); start = random.randrange(max(1, len(s) - 2 * after - 6000)); s = faster(s[start:start + 2 * after + 6000], random.uniform(1, 1.6)); n = random.randrange(160, 1100); s = s[:after + n]; parts = [attach(a, s / max(0.01, np.abs(s).max()) * random.uniform(0.25, 0.5), n)]
                     if random.random() < 0.25:
                         s = load(random.choice(speech)); n = min(len(s), 24000); parts = [s[-n:] / max(0.01, np.abs(s[-n:]).max()) * 0.4, np.zeros(int(random.uniform(0.05, 0.4) * 16000), np.float32)] + parts
                     x = generate_features_for_clip(augment.augment_clip(hard(np.concatenate(parts).astype(np.float32))), 10)
@@ -80,7 +98,7 @@ if __name__ == "__main__":
     for kind in ("yes", "no"):
         files = sorted(Path(kind).rglob("*.wav"))
         if kind == "yes":
-            sizes = {f: len(trim(load(f))) / 16000 for f in files}; files = [f for f in files if 0.25 < sizes[f] < 1.2]; print("name clips", len(files), "of", len(sizes), "median s", round(float(np.median(list(sizes.values()))), 2), flush=True)
+            sizes = {f: len(trim(load(f))) / 16000 for f in files}; files = [f for f in files if 0.22 < sizes[f] < 1.2]; print("name clips", len(files), "of", len(sizes), "median s", round(float(np.median(list(sizes.values()))), 2), flush=True)
         rng.shuffle(files); n = len(files) // 12
         for split, part_files, repeat, slide in (("testing", files[:n], 1, 1), ("validation", files[n:2 * n], 1, 10), ("training", files[2 * n:], 3 if kind == "yes" else 2, 10)):
             jobs += [(kind, split, part_files[i::PARTS], repeat, slide, i) for i in range(PARTS)]

@@ -3,7 +3,8 @@ SOFT = {
     "en": ["Gemini", "Gemini.", "Gemini!", "Gemini?", "Gemini,"],
     "phonemes": ["dʒˈɛmɪnaɪ", "dʒˈɛmᵻnˌaɪ", "dʒˈɛmini", "dʒˈɛmɪni", "dʒˈɛmiːniː", "dʒˈɛmɪnˈaɪ", "dʒˈɛminaɪ", "dʒˈɛmɪniː",
         # Accents, and vowels that are swallowed or stretched when someone is in a hurry, tired or far away
-        "dʒeminˈaɪ", "dʒemˈini", "dʒˈæmɪnaɪ", "dʒˈɪmɪnaɪ", "dʒˈɛmənaɪ", "dʒˈɛməni", "dʒˈɛmnaɪ", "dʒˈɛːmɪnˌaːɪ", "dʒˈeːmiːnaɪ", "dʒˈɛmɪnɒj", "tʃˈɛmɪnaɪ", "ʒˈɛmɪnaɪ", "ʒeminˈi"],
+        "dʒeminˈaɪ", "dʒemˈini", "dʒˈæmɪnaɪ", "dʒˈɪmɪnaɪ", "dʒˈɛmənaɪ", "dʒˈɛməni", "dʒˈɛmnaɪ", "dʒˈɛːmɪnˌaːɪ", "dʒˈeːmiːnaɪ", "dʒˈɛmɪnɒj", "tʃˈɛmɪnaɪ", "ʒˈɛmɪnaɪ", "ʒeminˈi",
+        "dʒˈɛmnɪ", "dʒˈɛmni", "dʒəmˈini", "dʒˈɛmɪnɪ", "dʒˈɛmɪnə", "zˈɛmini", "dʒˈɛmɪnˌɛ"],
     "de": ["Dschemini", "Dscheminai", "Dschemminei!", "Dschemmini!"], "nl": ["Dzjemini", "Dzjeminai", "Dzjemmini!"],
     "hu": ["Dzsemini", "Dzseminaj", "Dzsemináj", "Dzsemini!", "Dzsemináj!"],
 }

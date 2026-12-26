@@ -3,11 +3,12 @@ import random, sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np
-from features import across, load, moving, pitch, sound, talking, trim, whisper
+from features import across, attach, faster, load, moving, pitch, sound, talking, trim, whisper
 MODELS = {"new": "trained/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite", "now": "gemini.tflite"}; WINDOWS = (3, 5, 8); PAUSE = 70
 CONDITIONS = {"clear": (None, None, None), "room, noise 10 dB": (0, 10, None), "room, noise 3 dB": (0, 3, None), "turned away": (1, None, None), "turned away, noise 10 dB": (1, 10, None), "turned away, TV 10 dB": (1, None, 10), "turned away, TV 5 dB": (1, None, 5),
-    "high voice": (0, 10, None), "deep voice": (0, 10, None), "whisper": (None, 25, None), "walking": (None, 10, None)}
-VOICE = {"high voice": lambda a: pitch(a, 1.25), "deep voice": lambda a: pitch(a, 0.8), "whisper": lambda a: whisper(a, np.random.default_rng(3))}
+    "high voice": (0, 10, None), "deep voice": (0, 10, None), "whisper": (None, 25, None), "walking": (None, 10, None), "rushed": (0, 10, None), "one breath": (0, 10, None)}
+RUSHED = lambda a: faster(a, min(1.6, max(1, len(a) / 3500)))
+VOICE = {"rushed": RUSHED, "one breath": RUSHED, "high voice": lambda a: pitch(a, 1.25), "deep voice": lambda a: pitch(a, 0.8), "whisper": lambda a: whisper(a, np.random.default_rng(3))}
 def average(p, window): return np.convolve(p, np.ones(window) / window, "valid")
 def run(job):
     what, path, arg = job; from microwakeword.inference import Model
@@ -15,9 +16,11 @@ def run(job):
     if what == "speech":  # The highest score of each stretch, so that wakes can be counted for any cutoff
         x = np.concatenate([np.concatenate([load(f) * 0.8, np.zeros(8000, np.float32)]) for f in arg]); p = score(x)
         return len(x) / 16000 / 3600, {w: [float(s[i:i + PAUSE].max()) for s in (average(p, w),) for i in range(0, len(s), PAUSE)] for w in WINDOWS}
-    folder, condition = arg; turned, noise, tv = CONDITIONS[condition]; rooms = sound("rirs_test"); noises = sound("background_test"); talk = sound("en/test"); peaks = {w: [] for w in WINDOWS}
+    folder, condition = arg; turned, noise, tv = CONDITIONS[condition]; rooms = sound("rirs_test"); noises = sound("background_test"); talk = sound("en/test"); commands = sound("hu/test"); peaks = {w: [] for w in WINDOWS}
     for f in sound(folder):
-        a = VOICE.get(condition, lambda a: a)(trim(load(f))); a = np.concatenate([np.zeros(16000), a / np.abs(a).max() * 0.4, np.zeros(9600)]).astype(np.float32); name = a[16000:-9600]
+        a = VOICE.get(condition, lambda a: a)(trim(load(f))); a = a / np.abs(a).max() * 0.4; end = 16000 + len(a)
+        if condition == "one breath": s = faster(load(random.choice(commands))[8000:26000], 1.5); a = attach(a, s / max(0.01, np.abs(s).max()) * 0.4, 480)
+        a = np.concatenate([np.zeros(16000), a, np.zeros(9600)]).astype(np.float32); name = a[16000:end]
         if turned is not None: a = across(a, load(random.choice(rooms)), turned, random.uniform(0.6, 1.5))
         if condition == "walking": a = moving(a, load(random.choice(rooms)), load(random.choice(rooms)))
         loud = np.sqrt((name ** 2).mean())
