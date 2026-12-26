@@ -33,7 +33,7 @@ internal class WakeAudio {
     /** Adds audio that isn't streamed. */
     fun add(chunk: ByteString) {
         audio = audio.concat(chunk)
-        if (isDetected && audio.size() > BYTES_BEFORE_DETECTION + MAX_BYTES_AFTER_DETECTION)
+        if (isDetected && audio.size() > sizeWhenDetected + MAX_BYTES_AFTER_DETECTION)
             isDetected = false
         if (!isDetected) keepLast(BYTES_BEFORE_DETECTION + chunk.size())
     }

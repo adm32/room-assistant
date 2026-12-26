@@ -175,8 +175,8 @@ class VoiceInputTest {
 
     /**
      * Detects a wake word in the 50th chunk and starts streaming once it is known whether someone
-     * [talks] on. Returns the numbers of the first chunks that were streamed. 100 ms before the detection
-     * are included.
+     * [talks] on. Returns the numbers of the first chunks that were streamed. The wake word is included if
+     * someone talks on, otherwise 250 ms before the detection.
      */
     private suspend fun streamedChunks(playsWakeSound: Boolean, talks: Boolean): List<Int> {
         val wakeWord = stubWakeWordWithId(id = "wake", wakeWord = "wake")
@@ -213,7 +213,7 @@ class VoiceInputTest {
 
     @Test
     fun should_stream_audio_since_wake_word_if_someone_keeps_talking() = runTest {
-        assertEquals((47..72).toList(), streamedChunks(playsWakeSound = true, talks = true))
+        assertEquals((30..72).toList(), streamedChunks(playsWakeSound = true, talks = true))
     }
 
     @Test
@@ -223,7 +223,7 @@ class VoiceInputTest {
 
     @Test
     fun should_stream_audio_since_wake_word_without_wake_sound() = runTest {
-        assertEquals((47..72).toList(), streamedChunks(playsWakeSound = false, talks = false))
+        assertEquals((44..72).toList(), streamedChunks(playsWakeSound = false, talks = false))
     }
 
     @Test
