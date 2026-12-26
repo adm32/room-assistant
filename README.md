@@ -91,6 +91,13 @@ phone must be in the same room, with its top edge towards the TV. Use the button
 example one that presses **TV Volume Up** when you say "turn up the TV". Other brands aren't
 supported.
 
+### Your own wake words
+
+Put a microWakeWord model like `gemini.tflite` with its `gemini.json` into the folder `custom_wake_words` next to
+Home Assistant's `configuration.yaml` and restart Home Assistant. The phone takes it over when it connects. One that is
+called like a wake word of the app replaces it, so that a "Gemini" tuned to your voice can stay in your home. Delete the
+files and restart Home Assistant to go back.
+
 ## Development
 
 GitHub builds and tests every push, including on an emulator that kills the app, reboots and updates it, see

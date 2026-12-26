@@ -11,20 +11,27 @@ import com.example.ava.esphome.voiceassistant.VoiceOutput
 import com.example.ava.stubs.StubVoiceInput
 import com.example.ava.stubs.StubVoiceOutput
 import com.example.esphomeproto.api.VoiceAssistantAnnounceFinished
+import com.example.esphomeproto.api.VoiceAssistantConfigurationResponse
 import com.example.esphomeproto.api.VoiceAssistantEvent
 import com.example.esphomeproto.api.VoiceAssistantRequest
 import com.example.esphomeproto.api.voiceAssistantAnnounceRequest
+import com.example.esphomeproto.api.voiceAssistantConfigurationRequest
 import com.example.esphomeproto.api.voiceAssistantEventData
 import com.example.esphomeproto.api.voiceAssistantEventResponse
+import com.example.esphomeproto.api.voiceAssistantExternalWakeWord
 import com.google.protobuf.MessageLite
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class VoiceAssistantTest {
     suspend fun TestScope.createVoiceAssistant(
@@ -63,6 +70,38 @@ class VoiceAssistantTest {
         assertEquals(Connected, voiceAssistant.state.value)
         assertEquals(false, voiceInput.isStreaming)
         assertEquals(1, sentMessages.size)
+
+        messageJob.cancel()
+        voiceAssistant.close()
+    }
+
+    @Test
+    fun should_pass_on_wake_words_that_home_assistant_offers() = runTest {
+        val offered = mutableListOf<List<String>>()
+        val voiceAssistant = VoiceAssistant(
+            coroutineContext = this.coroutineContext,
+            voiceInput = StubVoiceInput(),
+            voiceOutput = StubVoiceOutput(),
+            onWakeWordsOffered = { wakeWords ->
+                // The answer doesn't wait for this
+                delay(1.minutes)
+                offered += wakeWords.map { it.id }
+            }
+        )
+        val sentMessages = mutableListOf<MessageLite>()
+        val messageJob = voiceAssistant.subscribe().onEach { sentMessages.add(it) }.launchIn(this)
+        runCurrent()
+
+        voiceAssistant.handleMessage(voiceAssistantConfigurationRequest {
+            externalWakeWords += voiceAssistantExternalWakeWord { id = "gemini" }
+        })
+        voiceAssistant.handleMessage(voiceAssistantConfigurationRequest { })
+        runCurrent()
+        assertEquals(2, sentMessages.filterIsInstance<VoiceAssistantConfigurationResponse>().size)
+        assertEquals(emptyList(), offered)
+
+        advanceTimeBy(61.seconds)
+        assertEquals(listOf(listOf("gemini"), emptyList()), offered)
 
         messageJob.cancel()
         voiceAssistant.close()

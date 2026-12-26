@@ -6,13 +6,16 @@ import com.example.ava.permissions.SystemSetting
 import com.example.ava.settings.VoiceSatelliteSettingsStore
 import com.example.ava.settings.builtInWakeWords
 import com.example.ava.settings.downloadedWakeWords
+import com.example.ava.settings.homeWakeWords
 import com.example.ava.wakewords.microwakeword.MicroWakeWordModel
+import com.example.ava.wakewords.models.WakeWord
 import com.example.ava.wakewords.providers.withNewer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -45,17 +48,29 @@ class Updates @Inject constructor(
                 .filter { it.id in UPDATED_WAKE_WORDS }
         },
         fetch = { name -> download("${BuildConfig.WAKE_WORD_URL}/$name") { it.readBytes() } },
-        check = { wakeWord, model ->
-            // Fails if the app can't use the model
-            MicroWakeWordModel(
-                id = wakeWord.wake_word,
-                model = ByteBuffer.allocateDirect(model.size).order(ByteOrder.nativeOrder())
-                    .apply { put(model); flip() },
-                probabilityCutoff = wakeWord.micro.probability_cutoff,
-                slidingWindowSize = wakeWord.micro.sliding_window_size
-            ).close()
-        }
+        check = ::checkModel
     )
+
+    /** The ones that Home Assistant has itself. */
+    val fromHome: HomeWakeWords = HomeWakeWords(
+        saved = homeWakeWords(context),
+        fetch = { url -> download(url) { it.readBytes() } },
+        check = ::checkModel
+    )
+
+    /** Emits when wake words were updated. */
+    val wakeWordUpdates = combine(wakeWords.updates, fromHome.updates) { a, b -> a + b }
+
+    /** Fails if the app can't use the model. */
+    private fun checkModel(wakeWord: WakeWord, model: ByteArray) {
+        MicroWakeWordModel(
+            id = wakeWord.wake_word,
+            model = ByteBuffer.allocateDirect(model.size).order(ByteOrder.nativeOrder())
+                .apply { put(model); flip() },
+            probabilityCutoff = wakeWord.micro.probability_cutoff,
+            slidingWindowSize = wakeWord.micro.sliding_window_size
+        ).close()
+    }
 
     /** Checks for updates regularly, installs them while the app isn't [isBusy]. */
     suspend fun run(isBusy: suspend () -> Boolean) {

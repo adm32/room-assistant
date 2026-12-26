@@ -7,6 +7,7 @@ import com.example.ava.wakewords.models.Sensitivity
 import com.example.ava.wakewords.providers.AssetWakeWordProvider
 import com.example.ava.wakewords.providers.DocumentTreeWakeWordProvider
 import com.example.ava.wakewords.providers.DownloadedWakeWordProvider
+import com.example.ava.wakewords.providers.withHome
 import com.example.ava.wakewords.providers.withNewer
 import dagger.Module
 import dagger.Provides
@@ -122,7 +123,8 @@ interface MicrophoneSettingsStore : SettingsStore<MicrophoneSettings> {
  * Returns a list of available wake words from configured providers.
  */
 suspend fun MicrophoneSettings.availableWakeWords(context: Context) =
-    builtInWakeWords(context).withNewer(downloadedWakeWords(context).get()) +
+    builtInWakeWords(context).withNewer(downloadedWakeWords(context).get())
+        .withHome(homeWakeWords(context).get()) +
             if (customWakeWordLocation != null) {
                 DocumentTreeWakeWordProvider(
                     context = context,
@@ -136,6 +138,10 @@ suspend fun builtInWakeWords(context: Context) = AssetWakeWordProvider(assets = 
 /** Newer versions of them, which were downloaded. */
 fun downloadedWakeWords(context: Context) =
     DownloadedWakeWordProvider(File(context.filesDir, "wakeWords"))
+
+/** The ones from Home Assistant's own folder. */
+fun homeWakeWords(context: Context) =
+    DownloadedWakeWordProvider(File(context.filesDir, "homeWakeWords"))
 
 /**
  * Returns a list of available stop words from configured providers.

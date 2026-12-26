@@ -9,6 +9,7 @@ import com.example.ava.esphome.voiceassistant.VoiceTimer.Companion.timerFromEven
 import com.example.esphomeproto.api.VoiceAssistantAnnounceRequest
 import com.example.esphomeproto.api.VoiceAssistantConfigurationRequest
 import com.example.esphomeproto.api.VoiceAssistantEventResponse
+import com.example.esphomeproto.api.VoiceAssistantExternalWakeWord
 import com.example.esphomeproto.api.VoiceAssistantSetConfiguration
 import com.example.esphomeproto.api.VoiceAssistantTimerEvent
 import com.example.esphomeproto.api.VoiceAssistantTimerEventResponse
@@ -51,6 +52,8 @@ class VoiceAssistant(
     val voiceInput: VoiceInput,
     val voiceOutput: VoiceOutput,
     private val quietAfterCommands: suspend () -> Boolean = { false },
+    /** Gets the wake words that Home Assistant has itself, which can be none. */
+    private val onWakeWordsOffered: suspend (List<VoiceAssistantExternalWakeWord>) -> Unit = {},
 ) : AutoCloseable {
     private val scope = CoroutineScope(
         coroutineContext + Job(coroutineContext.job) + CoroutineName("${this.javaClass.simpleName} Scope")
@@ -114,8 +117,8 @@ class VoiceAssistant(
 
     suspend fun handleMessage(message: MessageLite) {
         when (message) {
-            is VoiceAssistantConfigurationRequest -> subscription.emit(
-                voiceAssistantConfigurationResponse {
+            is VoiceAssistantConfigurationRequest -> {
+                subscription.emit(voiceAssistantConfigurationResponse {
                     availableWakeWords += voiceInput.getAvailableWakeWords().map {
                         voiceAssistantWakeWord {
                             id = it.id
@@ -126,6 +129,9 @@ class VoiceAssistant(
                     activeWakeWords += voiceInput.activeWakeWords.get()
                     maxActiveWakeWords = 2
                 })
+                // Home Assistant doesn't wait for long, and downloading them can take a while
+                scope.launch { onWakeWordsOffered(message.externalWakeWordsList) }
+            }
 
             is VoiceAssistantSetConfiguration -> {
                 val availableWakeWords = voiceInput.getAvailableWakeWords()

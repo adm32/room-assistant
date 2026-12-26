@@ -95,7 +95,8 @@ class DeviceBuilder @Inject constructor(
                 coroutineContext = coroutineContext,
                 voiceInput = microphoneSettingsStore.toVoiceInput(wakeWord),
                 voiceOutput = voiceOutput,
-                quietAfterCommands = { playerSettingsStore.quietAfterCommands.get() }
+                quietAfterCommands = { playerSettingsStore.quietAfterCommands.get() },
+                onWakeWordsOffered = { updates.fromHome.update(it) }
             ),
             logger = TimberLogger(),
             entities = listOf(
@@ -258,7 +259,7 @@ class DeviceBuilder @Inject constructor(
         muted = muted,
         sensitivity = sensitivity,
         playsWakeSound = { playerSettingsStore.enableWakeSound.get() },
-        wakeWordUpdates = updates.wakeWords.updates
+        wakeWordUpdates = updates.wakeWordUpdates
     )
 
     private fun AudioProcessingSettingsStore.toMicrophone() = audioRecordMicrophoneFlow(
