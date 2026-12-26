@@ -125,6 +125,22 @@ class LedStripTest {
     }
 
     @Test
+    fun should_not_fall_behind_when_colors_repeat() = FakeLink().let { link ->
+        testStrip(link) { strip ->
+            strip.set(red)
+            advanceTimeBy(1.seconds)
+            link.sent.clear()
+            var shown = 0
+            repeat(10) {
+                strip.follow(color(0.5f) { shown++ })
+                advanceTimeBy(30.milliseconds)
+            }
+            assertEquals(10, shown, "colours shown")
+            assertEquals(true, link.sent.all { it.size == 1 })
+        }
+    }
+
+    @Test
     fun should_not_follow_while_off() = FakeLink().let { link ->
         testStrip(link) { strip ->
             strip.set(red)

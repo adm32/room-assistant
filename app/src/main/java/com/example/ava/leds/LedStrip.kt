@@ -120,7 +120,7 @@ class LedStrip(
                 val target = _state.value.copy(red = color.red, green = color.green, blue = color.blue)
                 val isShown = attempt {
                     // Everything but the first one is only a colour, so it is there at once
-                    val commands = model.commands(target, shown)
+                    val commands = model.followingCommands(target, shown)
                     link.send(commands, if (commands.size == 1) color.pause else COMMAND_PAUSE)
                     if (!isFollowing || shown == null) link.hurry(true)
                     color.onShown()

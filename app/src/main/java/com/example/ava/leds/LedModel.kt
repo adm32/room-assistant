@@ -59,6 +59,13 @@ class LedModel(
     }
 
     /**
+     * Like [commands], for one of many colours in a row: the same one again is only the colour,
+     * because everything takes so long that the strip falls behind.
+     */
+    fun followingCommands(state: LedState, shown: LedState?): List<ByteArray> =
+        if (state.on && state == shown) listOf(color.toCommand(state)) else commands(state, shown)
+
+    /**
      * Models with other commands, the most likely ones first. The name doesn't always tell which
      * commands a controller understands.
      */
