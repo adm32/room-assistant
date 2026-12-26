@@ -1,5 +1,5 @@
 """Mixes the spoken phrases with rooms and noise and writes the training data."""
-import random, sys, zlib
+import math, random, zlib
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np, soundfile as sf
@@ -7,7 +7,7 @@ from scipy.signal import resample_poly
 OUT = Path("features"); PARTS = 4
 def load(f):
     a, sr = sf.read(f, dtype="float32")
-    return a if sr == 16000 else resample_poly(a, 320, 441).astype(np.float32) if sr == 22050 else sys.exit(f"{f}: {sr} Hz")
+    n = math.gcd(sr, 16000); return a if sr == 16000 else resample_poly(a, 16000 // n, sr // n).astype(np.float32)
 def trim(a):
     loud = np.flatnonzero(np.abs(a) > 0.02 * np.abs(a).max()); return a[loud[0]:loud[-1] + 1]
 def sound(folder): return sorted(Path(folder).glob("*.wav"))
