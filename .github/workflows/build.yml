@@ -18,6 +18,17 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
       - run: bash ./gradlew testDebugUnitTest
+      - name: Show which tests failed
+        if: failure()
+        run: |
+          python3 - <<'END'
+          import glob, xml.etree.ElementTree as xml
+          for file in glob.glob("app/build/test-results/**/*.xml", recursive=True):
+              for case in xml.parse(file).iter("testcase"):
+                  for failure in case.findall("failure"):
+                      text = (failure.text or "")[:900].replace("%", "%25").replace("\n", "%0A")
+                      print(f"::error title={case.get('classname')}.{case.get('name')}::{text}")
+          END
       - uses: actions/upload-artifact@v5
         if: failure()
         with:
