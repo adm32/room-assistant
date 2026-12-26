@@ -1,0 +1,99 @@
+I0000 00:00:1798311826.006967    5345 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1798311826.006967    5347 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1798311826.006974    5346 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1798311826.006975    5344 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1798311828.993395    5344 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1798311828.993389    5346 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1798311828.993389    5345 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+I0000 00:00:1798311828.993380    5347 port.cc:153] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+RESULT new window 3 cutoff 0.962   3 wrong in 7.6 h | Hungarian 78 55 45 42 34 20 3 52 10 50 32 49 50
+RESULT new window 3 cutoff 0.962   3 wrong in 7.6 h | foreign   51 37 24 39 24 14 2 29 33 35 20 34 30
+RESULT new window 3 cutoff 0.962   3 wrong in 7.6 h | English   71 40 25 51 29 17 4 41 28 57 23 40 43
+RESULT new window 3 cutoff 0.952   8 wrong in 7.6 h | Hungarian 82 62 51 48 42 24 5 55 17 56 39 57 55
+RESULT new window 3 cutoff 0.952   8 wrong in 7.6 h | foreign   55 41 30 44 30 16 2 33 39 42 25 41 35
+RESULT new window 3 cutoff 0.952   8 wrong in 7.6 h | English   79 48 34 56 36 18 7 49 33 64 32 49 52
+RESULT new window 3 cutoff 0.922  15 wrong in 7.6 h | Hungarian 86 75 61 57 55 33 10 67 31 67 53 73 68
+RESULT new window 3 cutoff 0.922  15 wrong in 7.6 h | foreign   60 53 41 50 43 22 5 40 49 48 35 54 47
+RESULT new window 3 cutoff 0.922  15 wrong in 7.6 h | English   89 61 45 71 50 26 12 64 44 75 46 61 72
+RESULT new window 3 cutoff 0.906  25 wrong in 7.6 h | Hungarian 89 79 65 59 64 38 13 71 40 68 57 75 76
+RESULT new window 3 cutoff 0.906  25 wrong in 7.6 h | foreign   63 57 44 53 47 23 8 42 54 51 38 59 53
+RESULT new window 3 cutoff 0.906  25 wrong in 7.6 h | English   91 67 51 75 57 30 13 66 50 78 50 67 79
+RESULT new window 5 cutoff 0.947   3 wrong in 7.6 h | Hungarian 81 60 50 43 39 22 4 52 13 53 38 52 51
+RESULT new window 5 cutoff 0.947   3 wrong in 7.6 h | foreign   55 40 29 42 28 14 2 32 38 39 23 38 33
+RESULT new window 5 cutoff 0.947   3 wrong in 7.6 h | English   76 45 28 54 34 17 5 47 32 61 30 46 48
+RESULT new window 5 cutoff 0.932   8 wrong in 7.6 h | Hungarian 82 70 56 52 50 24 7 57 22 60 45 61 60
+RESULT new window 5 cutoff 0.932   8 wrong in 7.6 h | foreign   57 47 38 47 36 18 2 34 44 45 31 45 40
+RESULT new window 5 cutoff 0.932   8 wrong in 7.6 h | English   83 55 38 61 44 21 8 55 37 67 36 55 61
+RESULT new window 5 cutoff 0.912  15 wrong in 7.6 h | Hungarian 86 74 62 58 57 32 9 65 32 67 53 72 65
+RESULT new window 5 cutoff 0.912  15 wrong in 7.6 h | foreign   59 53 41 51 44 20 6 40 51 48 35 51 47
+RESULT new window 5 cutoff 0.912  15 wrong in 7.6 h | English   88 62 46 72 50 24 10 63 43 73 45 61 72
+RESULT new window 5 cutoff 0.876  25 wrong in 7.6 h | Hungarian 90 82 72 68 70 42 14 74 42 71 66 78 78
+RESULT new window 5 cutoff 0.876  25 wrong in 7.6 h | foreign   66 62 50 62 52 24 8 48 61 53 44 63 58
+RESULT new window 5 cutoff 0.876  25 wrong in 7.6 h | English   93 71 55 81 60 31 14 75 55 82 53 73 83
+RESULT new window 5 cutoff 0.930   9 wrong in 7.6 h | Hungarian 82 70 58 52 52 24 7 58 22 62 48 62 62
+RESULT new window 5 cutoff 0.930   9 wrong in 7.6 h | foreign   57 48 38 48 38 18 2 35 44 45 31 45 41
+RESULT new window 5 cutoff 0.930   9 wrong in 7.6 h | English   84 57 39 63 44 21 8 55 39 67 37 56 64
+RESULT new window 5 cutoff 0.800  65 wrong in 7.6 h | Hungarian 93 93 83 89 85 56 24 88 65 80 81 91 93
+RESULT new window 5 cutoff 0.800  65 wrong in 7.6 h | foreign   72 74 65 70 72 37 14 59 76 65 59 76 73
+RESULT new window 5 cutoff 0.800  65 wrong in 7.6 h | English   97 84 71 91 76 49 19 86 76 90 69 87 92
+RESULT new window 5 cutoff 0.700 141 wrong in 7.6 h | Hungarian 96 99 91 96 92 65 31 93 76 88 93 96 97
+RESULT new window 5 cutoff 0.700 141 wrong in 7.6 h | foreign   76 82 76 77 80 50 19 71 85 76 71 86 83
+RESULT new window 5 cutoff 0.700 141 wrong in 7.6 h | English   99 91 82 96 85 55 28 90 87 95 82 94 96
+RESULT new window 8 cutoff 0.914   3 wrong in 7.6 h | Hungarian 82 68 56 50 52 24 7 53 24 57 48 59 55
+RESULT new window 8 cutoff 0.914   3 wrong in 7.6 h | foreign   57 47 36 46 36 16 2 33 45 41 30 41 38
+RESULT new window 8 cutoff 0.914   3 wrong in 7.6 h | English   80 54 38 64 43 20 6 51 40 62 37 51 57
+RESULT new window 8 cutoff 0.904   8 wrong in 7.6 h | Hungarian 82 72 59 52 55 28 7 56 28 60 51 64 58
+RESULT new window 8 cutoff 0.904   8 wrong in 7.6 h | foreign   57 50 39 48 40 18 3 34 49 44 32 47 41
+RESULT new window 8 cutoff 0.904   8 wrong in 7.6 h | English   84 57 41 69 46 22 8 56 42 64 41 55 64
+RESULT new window 8 cutoff 0.875  15 wrong in 7.6 h | Hungarian 88 79 67 64 64 32 10 69 39 68 61 73 67
+RESULT new window 8 cutoff 0.875  15 wrong in 7.6 h | foreign   61 56 44 57 48 20 5 41 57 49 39 56 49
+RESULT new window 8 cutoff 0.875  15 wrong in 7.6 h | English   91 65 50 77 54 27 12 65 48 72 50 65 76
+RESULT new window 8 cutoff 0.818  25 wrong in 7.6 h | Hungarian 92 87 78 81 74 49 14 82 52 74 73 82 78
+RESULT new window 8 cutoff 0.818  25 wrong in 7.6 h | foreign   69 66 56 66 59 27 8 50 70 57 51 70 62
+RESULT new window 8 cutoff 0.818  25 wrong in 7.6 h | English   95 76 64 87 67 37 14 77 66 82 61 79 85
+RESULT now window 3 cutoff 0.944   3 wrong in 7.6 h | Hungarian 94 58 42 50 42 13 5 57 11 63 38 55 57
+RESULT now window 3 cutoff 0.944   3 wrong in 7.6 h | foreign   39 30 22 30 25 3 2 21 11 35 23 35 38
+RESULT now window 3 cutoff 0.944   3 wrong in 7.6 h | English   75 45 34 43 38 9 3 39 20 65 39 50 64
+RESULT now window 3 cutoff 0.905   8 wrong in 7.6 h | Hungarian 96 67 53 66 52 13 8 64 19 69 46 62 66
+RESULT now window 3 cutoff 0.905   8 wrong in 7.6 h | foreign   46 36 26 35 31 4 2 27 17 39 27 44 45
+RESULT now window 3 cutoff 0.905   8 wrong in 7.6 h | English   80 57 44 53 43 12 4 46 27 69 48 62 73
+RESULT now window 3 cutoff 0.839  14 wrong in 7.6 h | Hungarian 98 74 58 75 59 17 9 68 22 72 52 68 72
+RESULT now window 3 cutoff 0.839  14 wrong in 7.6 h | foreign   49 42 33 38 36 6 2 33 20 42 32 49 52
+RESULT now window 3 cutoff 0.839  14 wrong in 7.6 h | English   86 65 50 62 49 17 5 52 37 78 55 69 79
+RESULT now window 3 cutoff 0.714  25 wrong in 7.6 h | Hungarian 100 80 70 86 72 19 13 77 30 77 67 72 78
+RESULT now window 3 cutoff 0.714  25 wrong in 7.6 h | foreign   55 52 43 45 44 10 3 40 26 50 41 60 61
+RESULT now window 3 cutoff 0.714  25 wrong in 7.6 h | English   91 74 61 75 62 20 8 59 47 85 65 80 86
+RESULT now window 5 cutoff 0.922   3 wrong in 7.6 h | Hungarian 94 60 48 53 43 12 4 56 12 62 40 55 58
+RESULT now window 5 cutoff 0.922   3 wrong in 7.6 h | foreign   40 31 21 30 25 3 2 23 12 34 25 35 39
+RESULT now window 5 cutoff 0.922   3 wrong in 7.6 h | English   71 46 36 45 39 9 3 39 21 61 39 50 62
+RESULT now window 5 cutoff 0.850   8 wrong in 7.6 h | Hungarian 97 71 55 70 53 14 6 64 19 71 50 62 68
+RESULT now window 5 cutoff 0.850   8 wrong in 7.6 h | foreign   47 39 30 36 34 4 2 30 18 41 29 46 48
+RESULT now window 5 cutoff 0.850   8 wrong in 7.6 h | English   80 60 45 55 46 12 4 49 32 69 50 65 73
+RESULT now window 5 cutoff 0.744  15 wrong in 7.6 h | Hungarian 99 77 65 78 65 18 12 73 24 73 61 69 73
+RESULT now window 5 cutoff 0.744  15 wrong in 7.6 h | foreign   51 47 38 43 40 6 3 36 23 46 38 55 57
+RESULT now window 5 cutoff 0.744  15 wrong in 7.6 h | English   86 69 55 67 54 17 5 54 43 77 60 74 83
+RESULT now window 5 cutoff 0.663  25 wrong in 7.6 h | Hungarian 100 79 68 83 72 18 12 77 30 77 65 71 78
+RESULT now window 5 cutoff 0.663  25 wrong in 7.6 h | foreign   55 52 42 46 43 8 3 40 26 49 41 59 60
+RESULT now window 5 cutoff 0.663  25 wrong in 7.6 h | English   90 72 59 75 61 19 8 58 46 83 64 78 86
+RESULT now window 5 cutoff 0.930   3 wrong in 7.6 h | Hungarian 94 57 43 50 42 12 4 54 11 60 36 52 54
+RESULT now window 5 cutoff 0.930   3 wrong in 7.6 h | foreign   38 29 21 30 24 3 2 21 11 34 23 33 38
+RESULT now window 5 cutoff 0.930   3 wrong in 7.6 h | English   68 44 34 43 36 8 3 38 21 59 38 49 59
+RESULT now window 5 cutoff 0.800  11 wrong in 7.6 h | Hungarian 98 75 61 75 58 17 9 70 23 72 55 68 70
+RESULT now window 5 cutoff 0.800  11 wrong in 7.6 h | foreign   49 42 33 40 36 5 2 33 22 42 35 49 51
+RESULT now window 5 cutoff 0.800  11 wrong in 7.6 h | English   83 63 50 60 50 16 5 54 40 75 55 69 79
+RESULT now window 5 cutoff 0.700  21 wrong in 7.6 h | Hungarian 100 78 68 82 72 18 12 76 27 75 63 70 76
+RESULT now window 5 cutoff 0.700  21 wrong in 7.6 h | foreign   53 50 40 44 42 7 3 39 25 48 40 57 59
+RESULT now window 5 cutoff 0.700  21 wrong in 7.6 h | English   89 71 57 74 59 18 6 56 46 81 60 76 85
+RESULT now window 8 cutoff 0.859   3 wrong in 7.6 h | Hungarian 92 64 51 57 48 12 3 56 14 55 42 52 53
+RESULT now window 8 cutoff 0.859   3 wrong in 7.6 h | foreign   41 33 22 33 27 4 2 23 15 36 26 34 37
+RESULT now window 8 cutoff 0.859   3 wrong in 7.6 h | English   59 47 37 45 38 8 4 36 22 51 40 45 60
+RESULT now window 8 cutoff 0.742   8 wrong in 7.6 h | Hungarian 98 73 59 72 56 17 8 67 21 70 55 61 68
+RESULT now window 8 cutoff 0.742   8 wrong in 7.6 h | foreign   49 41 32 39 36 5 2 32 20 42 33 46 48
+RESULT now window 8 cutoff 0.742   8 wrong in 7.6 h | English   76 62 47 59 50 13 4 51 40 66 54 65 73
+RESULT now window 8 cutoff 0.615  15 wrong in 7.6 h | Hungarian 100 78 65 80 70 18 11 75 28 75 62 69 72
+RESULT now window 8 cutoff 0.615  15 wrong in 7.6 h | foreign   53 50 41 44 42 6 3 38 26 46 40 55 57
+RESULT now window 8 cutoff 0.615  15 wrong in 7.6 h | English   83 70 55 71 57 19 6 55 45 75 64 75 82
+RESULT now window 8 cutoff 0.503  25 wrong in 7.6 h | Hungarian 100 82 72 87 76 19 14 78 31 78 71 75 80
+RESULT now window 8 cutoff 0.503  25 wrong in 7.6 h | foreign   57 56 47 48 50 9 3 44 30 51 44 62 62
+RESULT now window 8 cutoff 0.503  25 wrong in 7.6 h | English   90 74 61 77 64 21 8 62 49 85 67 81 87
+RESULT columns: clear, room, noise 10 dB, room, noise 3 dB, turned away, turned away, noise 10 dB, turned away, TV 10 dB, turned away, TV 5 dB, high voice, deep voice, whisper, walking, rushed, one breath
