@@ -8,6 +8,10 @@ The code that made `app/src/main/assets/wakeWords/gemini.tflite` on `main`. It i
 - `config.py`: the settings for microWakeWord
 - `check.py`: counts missed calls and wrong wakes, next to the model in the app
 
-To train again, change `start.txt` and push. It takes about 1.5 hours on GitHub. Each job prints its
+It learns from voices of about 20 languages, some of them angry, sleepy or whispering, and from speech
+that is made faster, slower, higher, deeper, shouted or whispered, or comes from someone who walks around.
+
+To train again, change `start.txt` and push. It takes about 1.5 hours on GitHub. The models and
+results are then also on a branch named `tmp/wake-results-` and the number of the run. Each job prints its
 results and the model, as `MODEL64` lines with a checksum. The model in the app is the one from
 "all (large)", with a cutoff of 0.93.

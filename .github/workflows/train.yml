@@ -13,9 +13,9 @@ jobs:
       matrix:
         include:
           - {name: all, scale: "0.04", steps: 200, kind: smoke, filters: 64, first: 32}
-          - {name: all, scale: "1", steps: 20000, kind: far, filters: 112, first: 48}
-          - {name: all, scale: "1", steps: 20000, kind: far-wide, filters: 160, first: 64}
-          - {name: all, scale: "1", steps: 20000, kind: far-strict, strict: 40, filters: 112, first: 48}
+          - {name: all, scale: "1", steps: 20000, kind: voices, filters: 112, first: 48}
+          - {name: all, scale: "1", steps: 20000, kind: voices-wide, filters: 160, first: 64}
+          - {name: all, scale: "1", steps: 20000, kind: voices-strict, strict: 40, filters: 112, first: 48}
     name: ${{ matrix.name }} (${{ matrix.kind }})
     defaults: {run: {shell: bash}}
     steps:
@@ -31,11 +31,14 @@ jobs:
            for m in en_US-libritts_r-medium de_DE-mls-medium nl_NL-mls-medium; do get https://github.com/rhasspy/piper-sample-generator/releases/download/v2.0.0/$m.pt psg/models/$m.pt; done) & P1=$!
           (git clone -q https://github.com/OHF-Voice/micro-wake-word mww && git -C mww checkout -q 4665173cd35f1cff9a61e06fc427f124766c488e && touch mww/microwakeword/audio/__init__.py mww/microwakeword/layers/__init__.py && uv venv -q train && VIRTUAL_ENV=train uv pip install -q ./mww tensorboard "datasets<4" soundfile scipy "setuptools<81" webrtcvad-wheels) & P2=$!
           (for v in hu/hu_HU/berta hu/hu_HU/anna hu/hu_HU/imre en/en_GB/vctk en/en_US/l2arctic; do l=$(echo $v | cut -d/ -f2); n=$(echo $v | cut -d/ -f3); for x in onnx onnx.json; do get $HF/rhasspy/piper-voices/resolve/main/$v/medium/$l-$n-medium.$x voices/$l-$n-medium.$x; done; done
+           other() { for v in $2; do l=${v%-*}; for x in onnx onnx.json; do get $HF/rhasspy/piper-voices/resolve/main/${v%%_*}/$l/${v#*-}/medium/$v-medium.$x voices/$1/$v-medium.$x; done; done; }
+           other accents "sv_SE-nst sv_SE-alma de_DE-thorsten de_DE-kerstin de_DE-thorsten_emotional es_ES-davefx es_ES-carlfm es_MX-ald fr_FR-gilles fr_FR-tom fr_FR-siwis it_IT-paola pl_PL-darkman pl_PL-mc_speech ro_RO-mihai sk_SK-lili cs_CZ-jirka ru_RU-denis ru_RU-irina ru_RU-dmitri pt_BR-faber pt_BR-cadu tr_TR-dfki fi_FI-harri da_DK-talesyntese no_NO-talesyntese nl_NL-pim nl_NL-ronnie nl_BE-nathalie hi_IN-rohan hi_IN-pratham sl_SI-artur en_GB-alan en_GB-alba en_GB-aru en_GB-cori en_GB-jenny_dioco en_GB-northern_english_male en_GB-southern_english_female en_GB-semaine en_US-arctic en_US-amy en_US-joe en_US-kusal en_US-ryan en_US-sam en_US-bryce en_US-norman"
+           other unknown "sv_SE-lisa pl_PL-gosia es_ES-sharvard fr_FR-upmc ru_RU-ruslan pt_BR-jeff hi_IN-priyamvada cs_CZ-kasandra nl_NL-alex it_IT-serena sr_RS-serbski_institut en_US-danny"
            for z in dinner_party dinner_party_eval; do get $HF/datasets/kahrendt/microwakeword/resolve/main/$z.zip zip/$z.zip; unzip -q zip/$z.zip -d negative; rm zip/$z.zip; done
            get $HF/datasets/mchl914/fma_xsmall/resolve/main/fma_xs.zip zip/fma.zip; unzip -q zip/fma.zip -d raw/fma; rm zip/fma.zip) & P3=$!
           (for z in speech no_speech; do get $HF/datasets/kahrendt/microwakeword/resolve/main/$z.zip zip/$z.zip; unzip -q zip/$z.zip -d negative; rm zip/$z.zip; done) & P4=$!
           (get $HF/datasets/agkphysics/AudioSet/resolve/196c0900867eff791b8f4d4be57db277e9a5b131/bal_train09.tar raw/audioset.tar; mkdir -p raw/audioset; tar xf raw/audioset.tar -C raw/audioset; rm raw/audioset.tar
-           for x in hu_hu/train hu_hu/dev hu_hu/test en_us/dev en_us/test; do l=$(echo $x | cut -c1-2)_$(basename $x); get $HF/datasets/google/fleurs/resolve/main/data/$(dirname $x)/audio/$(basename $x).tar.gz raw/$l.tgz; mkdir -p raw/$l; tar xzf raw/$l.tgz -C raw/$l; rm raw/$l.tgz; done
+           for x in hu_hu/train hu_hu/dev hu_hu/test en_us/train en_us/dev en_us/test; do l=$(echo $x | cut -c1-2)_$(basename $x); get $HF/datasets/google/fleurs/resolve/main/data/$(dirname $x)/audio/$(basename $x).tar.gz raw/$l.tgz; mkdir -p raw/$l; tar xzf raw/$l.tgz -C raw/$l; rm raw/$l.tgz; done
            git clone -q --depth 1 $HF/datasets/davidscripka/MIT_environmental_impulse_responses raw/rirs || true) & P5=$!
           for p in $P1 $P2 $P3 $P4 $P5; do wait $p; done
           VIRTUAL_ENV=train uv pip list 2>/dev/null | grep -iE "tensorflow|numpy|audiomentations|datasets|litert"; ls negative; df -h / | tail -1
@@ -43,7 +46,7 @@ jobs:
         run: tts/bin/python speak.py ${{ matrix.name }} ${{ matrix.scale }}
       - name: Mix with rooms and noise
         run: |
-          train/bin/python sounds.py raw/fma=background/fma raw/audioset=background/audioset raw/rirs/16khz=rirs raw/hu_train=hu/train raw/hu_dev=hu/test raw/hu_test=hu/test raw/en_dev=en/test raw/en_test=en/test
+          train/bin/python sounds.py raw/fma=background/fma raw/audioset=background/audioset raw/rirs/16khz=rirs raw/hu_train=hu/train raw/hu_dev=hu/test raw/hu_test=hu/test raw/en_train=en/train raw/en_dev=en/test raw/en_test=en/test
           mkdir rirs_test background_test; ls rirs/*.wav | awk 'NR%6==0' | xargs mv -t rirs_test; ls background/audioset/*.wav | tail -300 | xargs mv -t background_test
           rm -rf raw; ls rirs | wc -l; time train/bin/python features.py 2>&1 | grep -v Warning; df -h / | tail -1
       - name: Train
@@ -52,9 +55,24 @@ jobs:
           time train/bin/python -m microwakeword.model_train_eval --training_config=training.yaml --train 1 --restore_checkpoint 1 --test_tf_nonstreaming 0 --test_tflite_nonstreaming 0 --test_tflite_nonstreaming_quantized 0 --test_tflite_streaming 0 --test_tflite_streaming_quantized 1 --use_weights best_weights \
             mixednet --pointwise_filters "${{ matrix.filters }},${{ matrix.filters }},${{ matrix.filters }},${{ matrix.filters }}" --repeat_in_block "1, 1, 1, 1" --mixconv_kernel_sizes "[5], [7,11], [9,15], [23]" --residual_connection "0,0,0,0" --first_conv_filters ${{ matrix.first }} --first_conv_kernel_size 5 --stride 3 > train.log 2>&1 || { tail -40 train.log; exit 1; }
           grep -E "Validation|recall|Step" train.log | tail -30 | cut -c1-300; ls -la trained/tflite_stream_state_internal_quant
-      - uses: actions/upload-artifact@v4
-        with: {name: "${{ matrix.name }}-${{ matrix.kind }}", path: trained/tflite_stream_state_internal_quant/*.tflite}
       - name: Compare with the one in the app
-        run: train/bin/python check.py 2>&1 | grep -E "RESULT|Error|error|File" 
+        run: train/bin/python check.py 2>&1 | grep -E "RESULT|Error|error|File" | tee result.txt
+      - name: Keep the model
+        run: mkdir keep; cp trained/tflite_stream_state_internal_quant/*.tflite "keep/${{ matrix.kind }}.tflite"; cp result.txt "keep/${{ matrix.kind }}.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: "${{ matrix.name }}-${{ matrix.kind }}", path: keep}
       - name: Print the model
         run: for f in trained/tflite_stream_state_internal_quant/*.tflite; do echo "MODEL $f $(sha256sum < $f)"; base64 -w 1000 $f | sed 's/^/MODEL64 /'; done
+  save:
+    name: Put the models and results on a branch
+    needs: train
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: results, merge-multiple: true}
+      - run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "tmp/wake-results-$GITHUB_RUN_NUMBER"; ls -la results; git add -f results; git commit -qm "Results of the wake word training $GITHUB_RUN_NUMBER"; git push origin HEAD

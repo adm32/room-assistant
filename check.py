@@ -3,9 +3,11 @@ import random, sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np
-from features import across, load, sound, talking, trim
+from features import across, load, moving, pitch, sound, talking, trim, whisper
 MODELS = {"new": "trained/tflite_stream_state_internal_quant/stream_state_internal_quant.tflite", "now": "gemini.tflite"}; WINDOWS = (3, 5, 8); PAUSE = 70
-CONDITIONS = {"clear": (None, None, None), "room, noise 10 dB": (0, 10, None), "room, noise 3 dB": (0, 3, None), "turned away": (1, None, None), "turned away, noise 10 dB": (1, 10, None), "turned away, TV 10 dB": (1, None, 10), "turned away, TV 5 dB": (1, None, 5)}
+CONDITIONS = {"clear": (None, None, None), "room, noise 10 dB": (0, 10, None), "room, noise 3 dB": (0, 3, None), "turned away": (1, None, None), "turned away, noise 10 dB": (1, 10, None), "turned away, TV 10 dB": (1, None, 10), "turned away, TV 5 dB": (1, None, 5),
+    "high voice": (0, 10, None), "deep voice": (0, 10, None), "whisper": (None, 25, None), "walking": (None, 10, None)}
+VOICE = {"high voice": lambda a: pitch(a, 1.25), "deep voice": lambda a: pitch(a, 0.8), "whisper": lambda a: whisper(a, np.random.default_rng(3))}
 def average(p, window): return np.convolve(p, np.ones(window) / window, "valid")
 def run(job):
     what, path, arg = job; from microwakeword.inference import Model
@@ -15,8 +17,9 @@ def run(job):
         return len(x) / 16000 / 3600, {w: [float(s[i:i + PAUSE].max()) for s in (average(p, w),) for i in range(0, len(s), PAUSE)] for w in WINDOWS}
     folder, condition = arg; turned, noise, tv = CONDITIONS[condition]; rooms = sound("rirs_test"); noises = sound("background_test"); talk = sound("en/test"); peaks = {w: [] for w in WINDOWS}
     for f in sound(folder):
-        a = trim(load(f)); a = np.concatenate([np.zeros(16000), a / np.abs(a).max() * 0.4, np.zeros(9600)]).astype(np.float32); name = a[16000:-9600]
+        a = VOICE.get(condition, lambda a: a)(trim(load(f))); a = np.concatenate([np.zeros(16000), a / np.abs(a).max() * 0.4, np.zeros(9600)]).astype(np.float32); name = a[16000:-9600]
         if turned is not None: a = across(a, load(random.choice(rooms)), turned, random.uniform(0.6, 1.5))
+        if condition == "walking": a = moving(a, load(random.choice(rooms)), load(random.choice(rooms)))
         loud = np.sqrt((name ** 2).mean())
         if noise is not None: n = np.resize(load(random.choice(noises)), len(a)); a = a + n * loud / max(1e-5, np.sqrt((n ** 2).mean())) / 10 ** (noise / 20)
         if tv is not None: a = talking(a, load(random.choice(talk)), tv)
@@ -31,8 +34,8 @@ if __name__ == "__main__":
         hours = sum(r[0] for j, r in zip(jobs, res) if j[0] == "speech" and j[1] == m)
         for w in WINDOWS:
             wrong = np.sort(np.concatenate([r[1][w] for j, r in zip(jobs, res) if j[0] == "speech" and j[1] == m]))[::-1]
-            for allowed in (3, 8, 15, 25):
-                cutoff = float(wrong[allowed]); got = {c: [np.array(r[w]) > cutoff for j, r in zip(jobs, res) if j[0] == "wake" and j[1] == m and j[2][1] == c] for c in CONDITIONS}
-                hu = {c: round(100 * np.mean(np.concatenate([x for x, g in zip(v, folders) if "/hu_" in g]))) for c, v in got.items()}; other = {c: round(100 * np.mean(np.concatenate([x for x, g in zip(v, folders) if "/hu_" not in g]))) for c, v in got.items()}
-                print(f"RESULT {key} window {w} cutoff {cutoff:.3f} {allowed:2} wrong in {hours:.1f} h | Hungarian", *hu.values(), "| English", *other.values(), flush=True)
+            for cutoff in [float(wrong[n]) for n in (3, 8, 15, 25)] + ([0.93, 0.8, 0.7] if w == 5 else []):
+                allowed = int((wrong > cutoff).sum()); got = {c: [np.array(r[w]) > cutoff for j, r in zip(jobs, res) if j[0] == "wake" and j[1] == m and j[2][1] == c] for c in CONDITIONS}
+                for who, mine in (("Hungarian", lambda g: "/hu_" in g), ("foreign", lambda g: "/foreign_" in g), ("English", lambda g: "/hu_" not in g and "/foreign_" not in g)):
+                    print(f"RESULT {key} window {w} cutoff {cutoff:.3f} {allowed:3} wrong in {hours:.1f} h | {who:9}", *(round(100 * np.mean(np.concatenate([x for x, g in zip(v, folders) if mine(g)]))) for v in got.values()), flush=True)
     print("RESULT columns:", ", ".join(CONDITIONS))

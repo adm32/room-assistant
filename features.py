@@ -21,28 +21,51 @@ def across(a, room, turned, distance):
 def talking(a, other, snr):
     """Someone else talks at the same time, like on TV."""
     start = random.randrange(max(1, len(other) - len(a))); b = np.resize(other[start:start + len(a)], len(a)); return (a + b * level(a) / level(b) / 10 ** (snr / 20)).astype(np.float32)
+def pitch(a, factor):
+    """A higher or deeper voice, that is also faster or slower."""
+    return resample_poly(a, 100, max(1, round(100 * factor))).astype(np.float32)
+def whisper(a, rng=np.random):
+    """Keeps how the mouth is shaped, but replaces the voice with breath."""
+    from scipy.signal import istft, stft
+    from scipy.ndimage import gaussian_filter1d
+    f, _, s = stft(a, 16000, nperseg=400, noverlap=300); _, _, n = stft(rng.standard_normal(len(a)), 16000, nperseg=400, noverlap=300); size = gaussian_filter1d(np.abs(s), 3.5, axis=0)
+    out = istft(size * n / (np.abs(n) + 1e-9) * np.clip(f / 900, 0.05, 1)[:, None], 16000, nperseg=400, noverlap=300)[1]
+    return (np.resize(out, len(a)) / (np.abs(out).max() + 1e-6) * np.abs(a).max()).astype(np.float32)
+def shout(a): return (np.tanh(np.append(a[0], a[1:] - 0.7 * a[:-1]) / (np.abs(a).max() + 1e-6) * 6) * 0.5).astype(np.float32)
+def odd(a):
+    """Someone who makes a strange voice."""
+    x = random.random()
+    if x < 0.3: return pitch(a, random.uniform(0.78 if len(a) < 14400 else 1, 1.35))
+    return whisper(a) if x < 0.36 else shout(a) if x < 0.42 else a
+def moving(a, room, other):
+    """Someone who walks and turns around while they speak."""
+    t = np.linspace(0, 1, len(a), dtype=np.float32); before = across(a, room, random.random(), random.uniform(0.2, 1.6)); after = across(a, other, random.random(), random.uniform(0.2, 1.6))
+    steps = random.uniform(0, 3) * np.sin(2 * np.pi * (random.uniform(1.2, 2.6) * t * len(a) / 16000 + random.random())); gain = random.uniform(-10, 0) * (1 - t) + random.uniform(-10, 0) * t + steps
+    return ((before * (1 - t) + after * t) * 10 ** (gain / 20)).astype(np.float32)
 def build(job):
     kind, split, files, repeat, slide, part = job; seed = zlib.crc32(f"{kind}{split}{part}".encode()); random.seed(seed); np.random.seed(seed)
     from mmap_ninja.ragged import RaggedMmap
     from microwakeword.audio.augmentation import Augmentation
     from microwakeword.audio.audio_utils import generate_features_for_clip
-    speech = sound("hu/train"); rooms = [load(f) for f in sound("rirs")]
+    speech = sound("hu/train") + sound("en/train"); rooms = [load(f) for f in sound("rirs")]
     def hard(a):
-        if random.random() < 0.7: a = across(a, random.choice(rooms), random.random() ** 0.5 if random.random() < 0.7 else 0, random.uniform(0.3, 1.8))
+        x = random.random()
+        if x < 0.25: a = moving(a, random.choice(rooms), random.choice(rooms))
+        elif x < 0.75: a = across(a, random.choice(rooms), random.random() ** 0.5 if random.random() < 0.7 else 0, random.uniform(0.3, 1.8))
         if random.random() < 0.35: a = talking(a, load(random.choice(speech)), random.uniform(-2, 15))
         return a / max(1e-6, np.abs(a).max()) * 0.5
     if kind == "hungarian":
         def spectrograms():
             for f in files:
                 a = load(f); yield generate_features_for_clip(a * random.uniform(0.1, 1.2), 10)
-                yield generate_features_for_clip(hard(a) * random.uniform(0.01, 1.5), 10)
+                yield generate_features_for_clip(hard(odd(a)) * random.uniform(0.01, 1.5), 10)
     else:
         augment = Augmentation(augmentation_duration_s=3.2, impulse_paths=["rirs"], background_paths=["background/fma", "background/audioset"], background_min_snr_db=-5, background_max_snr_db=15, min_gain_db=-35,
             augmentation_probabilities={"SevenBandParametricEQ": 0.2, "TanhDistortion": 0.1, "PitchShift": 0.2, "BandStopFilter": 0.1, "AddColorNoise": 0.15, "AddBackgroundNoise": 0.7, "Gain": 1.0, "RIR": 0.15})
         def spectrograms():
             for _ in range(repeat):
                 for f in files:
-                    a = trim(load(f)); a = a / np.abs(a).max() * 0.5; after = int(random.uniform(0.17, 0.22) * 16000); tail = np.zeros(after, np.float32)
+                    a = odd(trim(load(f))); a = a / np.abs(a).max() * 0.5; after = int(random.uniform(0.17, 0.22) * 16000); tail = np.zeros(after, np.float32)
                     if random.random() < 0.4:  # A command that starts right after the name
                         s = trim(load(random.choice(speech))); gap = int(random.uniform(0, 0.15) * 16000); s = s[:after - gap]; s = s / max(0.01, np.abs(s).max()) * 0.4; tail[gap:gap + len(s)] = s
                     parts = [a, tail]
@@ -59,8 +82,8 @@ if __name__ == "__main__":
         if kind == "yes":
             sizes = {f: len(trim(load(f))) / 16000 for f in files}; files = [f for f in files if 0.25 < sizes[f] < 1.2]; print("name clips", len(files), "of", len(sizes), "median s", round(float(np.median(list(sizes.values()))), 2), flush=True)
         rng.shuffle(files); n = len(files) // 12
-        for split, part_files, repeat, slide in (("testing", files[:n], 1, 1), ("validation", files[n:2 * n], 1, 10), ("training", files[2 * n:], 4 if kind == "yes" else 2, 10)):
+        for split, part_files, repeat, slide in (("testing", files[:n], 1, 1), ("validation", files[n:2 * n], 1, 10), ("training", files[2 * n:], 3 if kind == "yes" else 2, 10)):
             jobs += [(kind, split, part_files[i::PARTS], repeat, slide, i) for i in range(PARTS)]
-    hu = sorted(Path("hu/train").glob("*.wav")); jobs += [("hungarian", "training", hu[i::PARTS], 1, 1, i) for i in range(PARTS)]
+    hu = sound("hu/train") + sound("en/train"); rng.shuffle(hu); jobs += [("hungarian", "training", hu[i::PARTS], 1, 1, i) for i in range(PARTS)]
     with ProcessPoolExecutor(4) as p:
         for r in p.map(build, jobs): print(r, flush=True)

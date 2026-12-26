@@ -1,7 +1,7 @@
 """Speaks the wake name and similar phrases with many voices."""
-import json, os, random, shutil, subprocess, sys, itertools
+import json, os, random, shutil, subprocess, sys, itertools, unicodedata
 from pathlib import Path
-from names import NAMES, SIMILAR, SIMILAR_HU, COMMON, COMMON_HU
+from names import NAMES, SOFT, SIMILAR, SIMILAR_HU, COMMON, COMMON_HU
 name, scale = sys.argv[1], float(sys.argv[2]); N = NAMES[name]; PSG = Path("psg"); jobs = []
 # The generator's memory grows with every batch, so big jobs run as many short processes. Each one gets
 # random voice pairs and speeds, or they would all start with the same ones.
@@ -34,9 +34,24 @@ def job(out, texts, model, count, phonemes=False, **scales):
 G = PSG / "models"; V = Path("voices"); hu = [V / "hu_HU-berta-medium.onnx", V / "hu_HU-anna-medium.onnx"]; test_hu = V / "hu_HU-imre-medium.onnx"
 lib, de, nl = (G / f"{m}.pt" for m in ("en_US-libritts_r-medium", "de_DE-mls-medium", "nl_NL-mls-medium"))
 # The German and Dutch voices stretch a single word to 3 to 17 seconds, which is useless and fills the memory
-job("yes/en", N["en"], lib, 7000); job("yes/phonemes", N["phonemes"], lib, 8000, True); job("yes/hu", N["hu"], hu, 2500)
-job("no/en", SIMILAR * 3 + COMMON, lib, 9000); job("no/hu", SIMILAR_HU * 3 + COMMON_HU, hu, 3500)
+PACE = ["0.6", "0.75", "0.9", "1.05", "1.25", "1.5"]
+job("yes/en", N["en"], lib, 6000, length=PACE); job("yes/phonemes", N["phonemes"], lib, 8000, True, length=PACE); job("yes/hu", N["hu"], hu, 2500)
+job("no/en", SIMILAR * 3 + COMMON, lib, 9000, length=PACE); job("no/hu", SIMILAR_HU * 3 + COMMON_HU, hu, 3500)
+# People from many countries. Each voice says the name in its own way, and similar words that must be ignored
+def able(folder):
+    """The voices that know all sounds of the name."""
+    needed = {c for p in N["phonemes"] for c in unicodedata.normalize("NFD", p)}; good = []
+    for f in sorted(Path(folder).glob("*.onnx")):
+        c = json.loads(Path(f"{f}.json").read_text(encoding="utf-8")); missing = needed - set(c["phoneme_id_map"])
+        if c.get("phoneme_type", "espeak") == "espeak" and len(missing) < 3: good.append((f, c.get("num_speakers", 1)))
+        else: print("left out", f.name, missing, flush=True)
+    return good
+for f, speakers in able("voices/accents"):
+    count = 130 if speakers == 1 else min(600, 70 * speakers)
+    job(f"yes/{f.stem}", random.sample(N["phonemes"], len(N["phonemes"])), f, count, True, length=["0.7", "0.85", "1.0", "1.2", "1.4"])
+    job(f"no/{f.stem}", random.sample(SIMILAR, len(SIMILAR)) + COMMON, f, count * 0.7, length=["0.7", "0.85", "1.0", "1.2", "1.4"])
 # Voices that aren't used for the training
+for f, speakers in able("voices/unknown"): job(f"test/name/foreign_{f.stem}", SOFT["phonemes"][:4], f, 24 / scale, True, length=["0.85", "1.0", "1.2"])
 vctk, accents = V / "en_GB-vctk-medium.onnx", V / "en_US-l2arctic-medium.onnx"
 for key, text, hungarian in (("name", "Gemini", {"dzsemini": "Dzsemini", "dzseminaj": "Dzsemináj", "gemini": "Gemini"}), ("alexa", "Alexa", {"alexa": "Alexa"}), ("jarvis", "Hey Jarvis", {"jarvis": "Héj, dzsárvisz"})):
     job(f"test/{key}/british", [text], vctk, 109 / scale, length=["1.0"]); job(f"test/{key}/accents", [text], accents, 72 / scale, length=["0.9", "1.0", "1.15"], noise=["0.667"])
