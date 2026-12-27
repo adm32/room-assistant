@@ -12,8 +12,15 @@ APP=io.github.adm32.roomassistant
 DATA=/data/data/$APP/files/datastore
 OUT=device-test
 mkdir -p "$OUT"
+exec > >(tee "$OUT/output.txt") 2>&1
 
 finish() {
+  local status=${STATUS:-$?}
+  if [ "$status" != 0 ]; then # Shows the reason on the page of the run, also without the log
+    sleep 1
+    echo "::error title=device-test $SCENARIO::$(tail -n 15 "$OUT/output.txt" | tr -d '\r' |
+      sed 's/%/%25/g; s/^::/ ::/' | awk '{printf "%s%%0A", $0}')"
+  fi
   adb exec-out screencap -p > "$OUT/last.png" || true
   adb logcat -d > "$OUT/logcat.txt" || true
 }
@@ -144,7 +151,7 @@ json.dump({**wake_word, "version": 99, "model": "newer.tflite"}, open("server/ge
 PYTHON
     cp app/src/main/assets/wakeWords/gemini.tflite server/newer.tflite
     python3 -m http.server 8000 --directory server > "$OUT/server.txt" 2>&1 &
-    trap 'kill %1; finish' EXIT
+    trap 'STATUS=$?; kill %1; finish' EXIT
     sleep 1
     python3 scripts/check-device.py --update
     adb shell appops set "$APP" REQUEST_INSTALL_PACKAGES allow
