@@ -333,9 +333,10 @@ class LedStripTest {
             assertEquals(true, link.sent.drop(1).all { it.size == 1 }, "only colours")
             val reds = link.reds()
             assertEquals(listOf(0, 255), listOf(reds.min(), reds.max()))
-            assertEquals(true, reds.zipWithNext().all { (a, b) -> abs(a - b) <= 15 }, "$reds")
+            assertEquals(true, reds.zipWithNext().all { (a, b) -> abs(a - b) <= 3 }, "$reds")
             assertEquals(5, reds.zipWithNext().count { (a, b) -> (a > 127) != (b > 127) }, "changes")
-            assertEquals(true, link.sent.size in 120..220, "${link.sent.size} colours")
+            assertEquals(true, link.sent.size in 600..1300, "${link.sent.size} colours")
+            assertEquals(true, link.isHurrying)
             assertEquals(flowing, strip.state.value)
         }
     }
@@ -351,6 +352,7 @@ class LedStripTest {
             strip.set(flowing.copy(on = false))
             advanceTimeBy(1.seconds)
             assertEquals(red.copy(on = false).commands(), link.sent.last())
+            assertEquals(false, link.isHurrying)
             link.sent.clear()
             advanceTimeBy(10.seconds)
             assertEquals(emptyList(), link.sent)
@@ -392,7 +394,7 @@ class LedStripTest {
             link.sent.clear()
             advanceTimeBy(FOLLOW_TIMEOUT + 9.seconds)
             assertEquals(listOf(0, 255), listOf(link.reds().min(), link.reds().max()))
-            assertEquals(false, link.isHurrying)
+            assertEquals(true, link.isHurrying)
         }
     }
 

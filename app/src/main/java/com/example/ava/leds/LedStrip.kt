@@ -34,10 +34,12 @@ internal val IDLE_DISCONNECT_DELAY = 12.hours
 /** The chosen colour comes back this long after the last colour to follow. */
 internal val FOLLOW_TIMEOUT = 2.seconds
 
-// Together the time between two colours of a flow, short enough to look smooth. The first part is what
-// the strip needs, someone who chooses something else has to wait for it.
-private val FLOW_COMMAND_PAUSE = 40.milliseconds
-private val FLOW_PAUSE = 60.milliseconds
+// Between two colours of a flow. The strips manage about 40 a second, with fewer an eye sees steps.
+private val FLOW_COMMAND_PAUSE = 12.milliseconds
+private val FLOW_PAUSE = 4.milliseconds
+
+/** The time until the next look at a flow whose colour is still the same. */
+private val FLOW_STILL_PAUSE = 15.milliseconds
 
 /** A strip without power is looked for less and less often, but at least this often. */
 internal val FLOW_RETRY_DELAY = 1.minutes
@@ -113,9 +115,14 @@ class LedStrip(
         var applied = lastState // Not the current one, a request can already have changed it
         var shown: LedState? = null // What the strip shows, null if unknown
         var isFollowing = false
+        var isHurrying = false
         var flowPause = FLOW_PAUSE
         while (true) {
             val isFlowing = !isFollowing && _state.value.on && _state.value.flow != null
+            if (isHurrying && !isFollowing && !isFlowing) {
+                isHurrying = false
+                runCatching { link.hurry(false) }
+            }
             val hasNews = withTimeoutOrNull(
                 when {
                     isFollowing -> FOLLOW_TIMEOUT
@@ -124,17 +131,25 @@ class LedStrip(
                     else -> Duration.INFINITE
                 }
             ) { news.receive() } != null
-            if (!link.isConnected) shown = null
+            if (!link.isConnected) {
+                shown = null
+                isHurrying = false
+            }
             if (!hasNews && !isFollowing && request.get() == null) {
                 if (!isFlowing) {
                     disconnect()
                     continue
                 }
                 val target = _state.value.now()
-                if (target == shown) continue
+                if (target == shown) {
+                    flowPause = FLOW_STILL_PAUSE
+                    continue
+                }
                 val isShown = attempt {
                     val commands = model.commands(target, shown)
                     link.send(commands, if (commands.size == 1) FLOW_COMMAND_PAUSE else COMMAND_PAUSE)
+                    if (!isHurrying) link.hurry(true)
+                    isHurrying = true
                 }
                 shown = target.takeIf { isShown }
                 flowPause = if (isShown) FLOW_PAUSE
@@ -145,7 +160,6 @@ class LedStrip(
             val color = followed.getAndSet(null)
             if (!hasNews) {
                 isFollowing = false
-                runCatching { link.hurry(false) }
             }
             if (requested != null || !hasNews) {
                 val target = requested ?: _state.value
@@ -167,7 +181,8 @@ class LedStrip(
                     // Everything but the first one is only a colour, so it is there at once
                     val commands = model.followingCommands(target, shown)
                     link.send(commands, if (commands.size == 1) color.pause else COMMAND_PAUSE)
-                    if (!isFollowing || shown == null) link.hurry(true)
+                    if (!isHurrying) link.hurry(true)
+                    isHurrying = true
                     color.onShown()
                 }
                 shown = if (isShown) target else null
