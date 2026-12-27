@@ -19,7 +19,10 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 private const val ATTEMPTS = 3
 private val RETRY_DELAY = 1.seconds
@@ -30,6 +33,14 @@ internal val IDLE_DISCONNECT_DELAY = 12.hours
 
 /** The chosen colour comes back this long after the last colour to follow. */
 internal val FOLLOW_TIMEOUT = 2.seconds
+
+// Together the time between two colours of a flow, short enough to look smooth. The first part is what
+// the strip needs, someone who chooses something else has to wait for it.
+private val FLOW_COMMAND_PAUSE = 40.milliseconds
+private val FLOW_PAUSE = 60.milliseconds
+
+/** A strip without power is looked for less and less often, but at least this often. */
+internal val FLOW_RETRY_DELAY = 1.minutes
 
 // A brightness slider changes the state many times
 internal val REMEMBER_DELAY = 1.seconds
@@ -47,15 +58,16 @@ class FollowedColor(
 )
 
 /**
- * Keeps an LED strip in the last requested state. It can also follow a stream of colours in the
- * meantime, which [state] doesn't tell. Starts with the [lastState], which [remember] gets a moment
- * after every change.
+ * Keeps an LED strip in the last requested state, or goes through the colours of its flow. It can
+ * also follow a stream of colours in the meantime. [state] doesn't tell where these two are. Starts
+ * with the [lastState], which [remember] gets a moment after every change.
  */
 class LedStrip(
     coroutineContext: CoroutineContext,
     private val model: LedModel,
     private val link: LedLink,
     private val lastState: LedState = LedState(),
+    private val timeSource: TimeSource = TimeSource.Monotonic,
     private val remember: suspend (LedState) -> Unit = {}
 ) : AutoCloseable {
     private val scope = CoroutineScope(coroutineContext + Job(coroutineContext.job))
@@ -66,6 +78,9 @@ class LedStrip(
     private val news = Channel<Unit>(Channel.CONFLATED)
     private val _state = MutableStateFlow(lastState)
     val state = _state.asStateFlow()
+
+    @Volatile
+    private var flowStart = timeSource.markNow()
 
     /** Increases when someone chooses another colour, which counts more than a colour to follow. */
     @Volatile
@@ -80,7 +95,9 @@ class LedStrip(
 
     /** Requests a new state. [state] goes back to the previous one if the strip can't be reached. */
     fun set(state: LedState) {
-        if (!state.hasColorOf(_state.value)) colorChoices++
+        val previous = _state.value
+        if (!state.hasColorOf(previous) || state.flow != previous.flow) colorChoices++
+        if (state.flow != previous.flow) flowStart = timeSource.markNow()
         _state.value = state
         request.set(state)
         news.trySend(Unit)
@@ -96,17 +113,32 @@ class LedStrip(
         var applied = lastState // Not the current one, a request can already have changed it
         var shown: LedState? = null // What the strip shows, null if unknown
         var isFollowing = false
+        var flowPause = FLOW_PAUSE
         while (true) {
+            val isFlowing = !isFollowing && _state.value.on && _state.value.flow != null
             val hasNews = withTimeoutOrNull(
                 when {
                     isFollowing -> FOLLOW_TIMEOUT
+                    isFlowing -> flowPause
                     link.isConnected -> IDLE_DISCONNECT_DELAY
                     else -> Duration.INFINITE
                 }
             ) { news.receive() } != null
             if (!link.isConnected) shown = null
             if (!hasNews && !isFollowing && request.get() == null) {
-                disconnect()
+                if (!isFlowing) {
+                    disconnect()
+                    continue
+                }
+                val target = _state.value.now()
+                if (target == shown) continue
+                val isShown = attempt {
+                    val commands = model.commands(target, shown)
+                    link.send(commands, if (commands.size == 1) FLOW_COMMAND_PAUSE else COMMAND_PAUSE)
+                }
+                shown = target.takeIf { isShown }
+                flowPause = if (isShown) FLOW_PAUSE
+                else (flowPause * 2).coerceIn(RETRY_DELAY, FLOW_RETRY_DELAY)
                 continue
             }
             val requested = request.getAndSet(null)
@@ -117,16 +149,20 @@ class LedStrip(
             }
             if (requested != null || !hasNews) {
                 val target = requested ?: _state.value
-                if (apply(target, shown)) {
+                val look = target.now()
+                if (apply(look, shown)) {
                     applied = target
-                    shown = target
+                    shown = look
+                    flowPause = FLOW_PAUSE
                 } else {
                     shown = null
                     _state.compareAndSet(target, applied)
                 }
             }
             if (color != null && _state.value.on) {
-                val target = _state.value.copy(red = color.red, green = color.green, blue = color.blue)
+                val target = _state.value.copy(
+                    red = color.red, green = color.green, blue = color.blue, flow = null
+                )
                 val isShown = attempt {
                     // Everything but the first one is only a colour, so it is there at once
                     val commands = model.followingCommands(target, shown)
@@ -140,6 +176,9 @@ class LedStrip(
             }
         }
     }
+
+    /** What the strip should show at this moment. */
+    private fun LedState.now() = flow?.let { withColor(it.at(flowStart.elapsedNow())) } ?: this
 
     private suspend fun rememberStates() {
         var remembered: LedState? = lastState

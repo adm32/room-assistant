@@ -4,11 +4,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.testTimeSource
 import org.junit.Test
 import java.io.IOException
+import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class LedStripTest {
@@ -46,7 +49,7 @@ class LedStripTest {
     private fun LedState.commands() = model.commands(this).map { it.hex() }
 
     private fun testStrip(link: FakeLink, block: suspend TestScope.(LedStrip) -> Unit) = runTest {
-        LedStrip(coroutineContext, model, link).use { block(it) }
+        LedStrip(coroutineContext, model, link, timeSource = testTimeSource).use { block(it) }
     }
 
     @Test
@@ -311,6 +314,102 @@ class LedStripTest {
             strip.set(blue)
             advanceTimeBy(5.seconds)
             assertEquals(listOf(blue), remembered)
+        }
+    }
+
+    private val flowing = red.withFlow(LedFlow(listOf(0xff0000, 0x0000ff), 4f))
+
+    /** How red each colour is that was sent, 0 to 255. */
+    private fun FakeLink.reds() = sent.mapNotNull { commands ->
+        commands.firstOrNull { it.startsWith("7e 00 05 03") }?.split(' ')?.get(4)?.toInt(16)
+    }
+
+    @Test
+    fun should_go_smoothly_through_a_flow() = FakeLink().let { link ->
+        testStrip(link) { strip ->
+            strip.set(flowing)
+            advanceTimeBy(20.seconds)
+            assertEquals(red.commands(), link.sent.first())
+            assertEquals(true, link.sent.drop(1).all { it.size == 1 }, "only colours")
+            val reds = link.reds()
+            assertEquals(listOf(0, 255), listOf(reds.min(), reds.max()))
+            assertEquals(true, reds.zipWithNext().all { (a, b) -> abs(a - b) <= 15 }, "$reds")
+            assertEquals(5, reds.zipWithNext().count { (a, b) -> (a > 127) != (b > 127) }, "changes")
+            assertEquals(true, link.sent.size in 120..220, "${link.sent.size} colours")
+            assertEquals(flowing, strip.state.value)
+        }
+    }
+
+    @Test
+    fun should_keep_flowing_with_another_brightness_and_after_off() = FakeLink().let { link ->
+        testStrip(link) { strip ->
+            strip.set(flowing)
+            advanceTimeBy(5.seconds)
+            val choices = strip.colorChoices
+            strip.set(flowing.copy(brightness = 0.5f))
+            advanceTimeBy(5.seconds)
+            strip.set(flowing.copy(on = false))
+            advanceTimeBy(1.seconds)
+            assertEquals(red.copy(on = false).commands(), link.sent.last())
+            link.sent.clear()
+            advanceTimeBy(10.seconds)
+            assertEquals(emptyList(), link.sent)
+            strip.set(flowing)
+            advanceTimeBy(9.seconds)
+            assertEquals(3, link.sent.first().size)
+            assertEquals(listOf(0, 255), listOf(link.reds().min(), link.reds().max()))
+            assertEquals(choices, strip.colorChoices)
+        }
+    }
+
+    @Test
+    fun should_stop_flowing_for_another_color() = FakeLink().let { link ->
+        testStrip(link) { strip ->
+            strip.set(flowing)
+            advanceTimeBy(5.seconds)
+            val choices = strip.colorChoices
+            strip.set(red) // Where the flow began, but someone chose it
+            advanceTimeBy(1.seconds)
+            assertEquals(choices + 1, strip.colorChoices)
+            assertEquals(listOf(red.commands()[1]), link.sent.last())
+            link.sent.clear()
+            advanceTimeBy(1.minutes)
+            assertEquals(emptyList(), link.sent)
+        }
+    }
+
+    @Test
+    fun should_follow_colors_during_a_flow_and_go_back() = FakeLink().let { link ->
+        testStrip(link) { strip ->
+            strip.set(flowing)
+            advanceTimeBy(5.seconds)
+            link.sent.clear()
+            repeat(20) {
+                strip.follow(color(1f))
+                advanceTimeBy(100.milliseconds)
+            }
+            assertEquals(setOf(listOf(blue.commands()[1])), link.sent.drop(1).toSet())
+            link.sent.clear()
+            advanceTimeBy(FOLLOW_TIMEOUT + 9.seconds)
+            assertEquals(listOf(0, 255), listOf(link.reds().min(), link.reds().max()))
+            assertEquals(false, link.isHurrying)
+        }
+    }
+
+    @Test
+    fun should_wait_longer_for_a_flow_without_power() = FakeLink().let { link ->
+        testStrip(link) { strip ->
+            strip.set(flowing)
+            advanceTimeBy(5.seconds)
+            link.failures = 1000
+            advanceTimeBy(10.minutes)
+            assertEquals(true, 1000 - link.failures in 5..20, "${1000 - link.failures} attempts")
+            assertEquals(flowing, strip.state.value)
+            link.failures = 0
+            link.sent.clear()
+            advanceTimeBy(FLOW_RETRY_DELAY + 9.seconds)
+            assertEquals(3, link.sent.first().size)
+            assertEquals(true, link.sent.size > 50, "goes on")
         }
     }
 

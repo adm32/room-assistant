@@ -19,6 +19,7 @@ import com.example.ava.esphome.entities.MediaPlayerEntity
 import com.example.ava.esphome.entities.SelectEntity
 import com.example.ava.esphome.entities.SensorEntity
 import com.example.ava.esphome.entities.SwitchEntity
+import com.example.ava.esphome.entities.TextEntity
 import com.example.ava.esphome.entities.TextSensorEntity
 import com.example.ava.esphome.entities.UpdateEntity
 import com.example.ava.esphome.entities.UpdateEntityState
@@ -27,6 +28,7 @@ import com.example.ava.esphome.voiceassistant.VoiceInputImpl
 import com.example.ava.esphome.voiceassistant.VoiceOutputImpl
 import com.example.ava.esphome.wakeword.WakeWord
 import com.example.ava.leds.BluetoothLedLink
+import com.example.ava.leds.LedFlow
 import com.example.ava.leds.LedStrip
 import com.example.ava.leds.ScreenColors
 import com.example.ava.server.ServerImpl
@@ -45,6 +47,7 @@ import com.example.ava.wakewords.models.Sensitivity
 import com.example.esphomeproto.api.VoiceAssistantFeature
 import com.example.esphomeproto.api.deviceInfoResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import kotlin.coroutines.CoroutineContext
@@ -184,13 +187,13 @@ class DeviceBuilder @Inject constructor(
     )
 
     /**
-     * The lights for the LED strips that are supported. They can also show the colours of a computer's
-     * screen, which arrive at [screenPort].
+     * The lights for the LED strips that are supported, each with a text for the colours it should go
+     * through. They can also show the colours of a computer's screen, which arrive at [screenPort].
      */
     private fun List<LedStripSettings>.toLightEntities(
         coroutineContext: CoroutineContext,
         screenPort: Int
-    ): List<LightEntity> {
+    ): List<Entity> {
         val strips = mapNotNull { settings ->
             settings.model?.let { model ->
                 settings to LedStrip(
@@ -200,18 +203,34 @@ class DeviceBuilder @Inject constructor(
         }
         if (strips.isEmpty()) return emptyList()
         val screenColors = ScreenColors(coroutineContext, screenPort, strips.map { it.second })
-        return strips.map { (settings, strip) ->
+        return strips.flatMap { (settings, strip) ->
             val number = settings.number
-            LightEntity(
-                key = 3 + number, // After the entities above
-                name = if (number == 1) "LED Strip" else "LED Strip $number",
-                objectId = if (number == 1) "led_strip" else "led_strip_$number",
-                state = strip.state,
-                setState = { strip.set(it) },
-                onClose = {
-                    screenColors.close()
-                    strip.close()
-                }
+            val name = if (number == 1) "LED Strip" else "LED Strip $number"
+            val objectId = if (number == 1) "led_strip" else "led_strip_$number"
+            listOf(
+                LightEntity(
+                    key = 3 + number, // After the entities above
+                    name = name,
+                    objectId = objectId,
+                    state = strip.state,
+                    setState = { strip.set(it) },
+                    onClose = {
+                        screenColors.close()
+                        strip.close()
+                    }
+                ),
+                TextEntity(
+                    key = 1000 + number,
+                    name = "$name Changing Colors",
+                    objectId = "${objectId}_changing_colors",
+                    icon = "mdi:gradient-horizontal",
+                    pattern = LedFlow.PATTERN,
+                    getState = strip.state.map { it.flow?.toString().orEmpty() }.distinctUntilChanged(),
+                    setState = {
+                        val flow = LedFlow.parse(it)
+                        if (flow != null || it.isEmpty()) strip.set(strip.state.value.withFlow(flow))
+                    }
+                )
             )
         }
     }

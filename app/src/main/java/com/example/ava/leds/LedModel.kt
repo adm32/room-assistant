@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
 
 /**
  * What the LED strip should show. [red], [green] and [blue] are the colour at full brightness,
- * all values range from 0 to 1.
+ * all values range from 0 to 1. With a [flow] the colour is its first one.
  */
 @Serializable
 data class LedState(
@@ -15,8 +15,21 @@ data class LedState(
     val brightness: Float = 1f,
     val red: Float = 1f,
     val green: Float = 1f,
-    val blue: Float = 1f
-)
+    val blue: Float = 1f,
+    val flow: LedFlow? = null
+) {
+    /** The state with this colour (0xRRGGBB), which stays. */
+    fun withColor(color: Int) = copy(
+        red = (color shr 16 and 0xff) / 255f,
+        green = (color shr 8 and 0xff) / 255f,
+        blue = (color and 0xff) / 255f,
+        flow = null
+    )
+
+    /** Turns the strip on with the colours of [flow]. Null stops at the first of them. */
+    fun withFlow(flow: LedFlow?) =
+        flow?.let { withColor(it.colors.first()).copy(on = true, flow = it) } ?: copy(flow = null)
+}
 
 /**
  * The commands a family of Bluetooth LED controllers understands. Commands are bytes in hex, where

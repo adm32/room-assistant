@@ -55,7 +55,8 @@ class LightEntity(
 
 /**
  * Applies the parts of the state that are set in the command. ESPHome sends the colour scaled so
- * that its strongest channel is 1, with the actual strength in color_brightness.
+ * that its strongest channel is 1, with the actual strength in color_brightness. Choosing a colour
+ * ends a flow.
  */
 internal fun LedState.updatedBy(command: LightCommandRequest): LedState {
     val (currentLevel, currentColor) = splitColor()
@@ -66,7 +67,8 @@ internal fun LedState.updatedBy(command: LightCommandRequest): LedState {
         brightness = if (command.hasBrightness) command.brightness else brightness,
         red = color[0] * level,
         green = color[1] * level,
-        blue = color[2] * level
+        blue = color[2] * level,
+        flow = flow.takeIf { !command.hasRgb }
     )
 }
 

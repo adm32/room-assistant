@@ -1,6 +1,7 @@
 package com.example.ava
 
 import com.example.ava.esphome.entities.LightEntity
+import com.example.ava.leds.LedFlow
 import com.example.ava.leds.LedState
 import com.example.esphomeproto.api.ColorMode
 import com.example.esphomeproto.api.LightStateResponse
@@ -65,6 +66,17 @@ class LightEntityTest {
             LedState(on = true, brightness = 0.25f, red = 0.5f, green = 0.25f, blue = 0f),
             state.value
         )
+    }
+
+    @Test
+    fun should_end_flow_only_for_another_color() = runTest {
+        val flowing = LedState().withFlow(LedFlow(listOf(0xff0000, 0x0000ff), 4f))
+        state.value = flowing
+        send(lightCommandRequest { key = 4; hasBrightness = true; brightness = 0.5f })
+        send(lightCommandRequest { key = 4; hasState = true; this.state = false })
+        assertEquals(flowing.copy(on = false, brightness = 0.5f), state.value)
+        send(lightCommandRequest { key = 4; hasRgb = true; red = 1f; green = 0f; blue = 0f })
+        assertEquals(null, state.value.flow)
     }
 
     @Test

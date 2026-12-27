@@ -1,5 +1,6 @@
 package com.example.ava.settings
 
+import com.example.ava.leds.LedFlow
 import com.example.ava.leds.LedModel
 import com.example.ava.leds.LedState
 import kotlinx.coroutines.test.runTest
@@ -42,6 +43,7 @@ class LedSettingsTest {
     @Test
     fun should_save_and_read_state_of_one_strip() = runTest {
         val orange = LedState(on = true, brightness = 0.5f, green = 0.35f, blue = 0f)
+            .withFlow(LedFlow(listOf(0xff5900, 0xff0080), 7.5f))
         val serializer = SettingsSerializer(LedSettings.serializer(), LedSettings())
         val file = ByteArrayOutputStream()
         serializer.writeTo(two.withState("B", orange), file)

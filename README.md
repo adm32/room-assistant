@@ -67,6 +67,11 @@ You can change these in Home Assistant on the phone's device page, without touch
 3. Press **Stop** and **Start** on the home screen. The lights then show up in Home Assistant as
    LED Strip, LED Strip 2 and so on, and you can rename them there.
 
+Each strip also has a text called **Changing Colors**. Write two to twelve colours and a time into it,
+like `7A00FF 0050FF 00FFC8 8s`, and the strip goes smoothly from one to the next, here in 8 seconds
+each, and starts again. The brightness stays yours to choose. It ends when you choose a colour for the
+light or empty the text.
+
 The app remembers what the strips showed and goes back to that after it or the phone was restarted.
 
 The phone stays connected to the strips, so they react at once. To use their own app, press **Stop**
