@@ -192,7 +192,11 @@ class DeviceBuilder @Inject constructor(
         screenPort: Int
     ): List<LightEntity> {
         val strips = mapNotNull { settings ->
-            settings.model?.let { settings to LedStrip(coroutineContext, it, BluetoothLedLink(context, settings.address, it)) }
+            settings.model?.let { model ->
+                settings to LedStrip(
+                    coroutineContext, model, BluetoothLedLink(context, settings.address, model), settings.lastState
+                ) { state -> ledSettingsStore.update { it.withState(settings.address, state) } }
+            }
         }
         if (strips.isEmpty()) return emptyList()
         val screenColors = ScreenColors(coroutineContext, screenPort, strips.map { it.second })

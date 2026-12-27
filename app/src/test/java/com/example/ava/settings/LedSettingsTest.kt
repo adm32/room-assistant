@@ -1,8 +1,10 @@
 package com.example.ava.settings
 
 import com.example.ava.leds.LedModel
+import com.example.ava.leds.LedState
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import kotlin.test.assertEquals
 
 class LedSettingsTest {
@@ -38,11 +40,22 @@ class LedSettingsTest {
     }
 
     @Test
+    fun should_save_and_read_state_of_one_strip() = runTest {
+        val orange = LedState(on = true, brightness = 0.5f, green = 0.35f, blue = 0f)
+        val serializer = SettingsSerializer(LedSettings.serializer(), LedSettings())
+        val file = ByteArrayOutputStream()
+        serializer.writeTo(two.withState("B", orange), file)
+        val settings = serializer.readFrom(file.toByteArray().inputStream())
+        assertEquals(listOf(LedState(), orange), settings.strips.map { it.lastState })
+    }
+
+    @Test
     fun should_read_strips_without_model() = runTest {
         val old = """{"strips":[{"number":1,"deviceName":"ELK-BLEDOM","address":"A"}]}"""
         val serializer = SettingsSerializer(LedSettings.serializer(), LedSettings())
         val settings = serializer.readFrom(old.byteInputStream())
         assertEquals("ELK-BLEDOM", settings.strips.single().model?.id)
+        assertEquals(LedState(), settings.strips.single().lastState)
     }
 
     @Test

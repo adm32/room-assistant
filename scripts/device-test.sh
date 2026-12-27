@@ -53,15 +53,18 @@ check() { # Waits until the app answers like Home Assistant expects, and is allo
   echo "OK: $name"
 }
 
-# The connection to an emulator that has just started can drop
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  adb wait-for-device
-  if adb root > /dev/null; then break; fi
+become_root() { # The connection to an emulator that has just started can drop
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    adb wait-for-device
+    if adb root > /dev/null; then break; fi
+    sleep 3
+  done
   sleep 3
-done
-sleep 3
-adb wait-for-device
-[ "$(adb shell id -u | tr -d '\r')" = 0 ]
+  adb wait-for-device
+  [ "$(adb shell id -u | tr -d '\r')" = 0 ]
+}
+
+become_root
 adb shell settings put global hide_error_dialogs 1 # Other apps on slow emulators freeze at times
 INSTALLED=$APK
 CHECK=""
@@ -103,10 +106,11 @@ tap 'text="LED strips"'
 sleep 2
 adb exec-out screencap -p > "$OUT/led.png"
 
-echo "== Use two LED strips that aren't there"
+echo "== Use two LED strips that aren't there, the first one was on"
 adb shell am force-stop "$APP"
 LEDS=$(python3 -c 'import json; print(json.dumps({"strips": [
-  {"number": n, "deviceName": "ELK-BLEDOM", "address": f"BE:58:00:00:00:0{n}"} for n in (1, 2)]}))')
+  {"number": n, "deviceName": "ELK-BLEDOM", "address": f"BE:58:00:00:00:0{n}",
+   "lastState": {"on": n == 1, "brightness": 0.25, "green": 0.5, "blue": 0}} for n in (1, 2)]}))')
 adb shell "echo '$LEDS' > $DATA/led_settings.json &&
   chown \$(stat -c %u:%g $DATA) $DATA/led_settings.json && restorecon $DATA/led_settings.json"
 adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
@@ -127,6 +131,7 @@ case $SCENARIO in
   reboot)
     adb reboot && sleep 10 && adb wait-for-device
     until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
+    become_root
     check after-reboot
     ;;
   update)
@@ -164,7 +169,7 @@ PYTHON
     echo "== Keep running when the phone's sound system fails"
     python3 scripts/voice-runs.py 1 --sound-failure
     [ "$(adb shell pidof "$APP")" = "$PID" ]
-    check after-commands
+    check after-commands --commanded
     ;;
   upgrade)
     # Only shows how the released version does, the new one has its own scenario for that

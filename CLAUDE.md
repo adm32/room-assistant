@@ -5,7 +5,7 @@
 - `main` holds what is released. Work on a branch, push it, and wait until GitHub has built and tested it. There is no
   Android SDK on the owner's computer, so GitHub is the only place where it is built.
 - To release: bring `main` up to the tested commit (never force-push), then push a tag like `v1.2.3`. Phones install it
-  within half a day. The app restarts for that, and the LED strips go dark for a few seconds.
+  within half a day. The app restarts for that, and the LED strips get back the colour they had.
 - The signing key is a secret of the GitHub repository. Without it, phones refuse updates.
 - The device tests run on emulators that sometimes stumble. If one fails that has nothing to do with the change, let it
   run again before looking for a reason in the code, but never release on a red run.

@@ -1,5 +1,6 @@
 package com.example.ava.leds
 
+import kotlinx.serialization.Serializable
 import java.time.LocalDateTime
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -8,6 +9,7 @@ import kotlin.math.roundToInt
  * What the LED strip should show. [red], [green] and [blue] are the colour at full brightness,
  * all values range from 0 to 1.
  */
+@Serializable
 data class LedState(
     val on: Boolean = false,
     val brightness: Float = 1f,

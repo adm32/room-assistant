@@ -8,6 +8,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -30,6 +31,9 @@ internal val IDLE_DISCONNECT_DELAY = 12.hours
 /** The chosen colour comes back this long after the last colour to follow. */
 internal val FOLLOW_TIMEOUT = 2.seconds
 
+// A brightness slider changes the state many times
+internal val REMEMBER_DELAY = 1.seconds
+
 /**
  * A colour that is shown for a moment, for example one from a screen. Each channel is 0 to 1.
  * [pause] is the shortest time until the next one, [onShown] is called when the strip got it.
@@ -44,20 +48,23 @@ class FollowedColor(
 
 /**
  * Keeps an LED strip in the last requested state. It can also follow a stream of colours in the
- * meantime, which [state] doesn't tell.
+ * meantime, which [state] doesn't tell. Starts with the [lastState], which [remember] gets a moment
+ * after every change.
  */
 class LedStrip(
     coroutineContext: CoroutineContext,
     private val model: LedModel,
-    private val link: LedLink
+    private val link: LedLink,
+    private val lastState: LedState = LedState(),
+    private val remember: suspend (LedState) -> Unit = {}
 ) : AutoCloseable {
     private val scope = CoroutineScope(coroutineContext + Job(coroutineContext.job))
 
     // Only the latest request and colour matter, e.g. when dragging a brightness slider
-    private val request = AtomicReference<LedState?>(null)
+    private val request = AtomicReference<LedState?>(lastState.takeIf { it.on })
     private val followed = AtomicReference<FollowedColor?>(null)
     private val news = Channel<Unit>(Channel.CONFLATED)
-    private val _state = MutableStateFlow(LedState())
+    private val _state = MutableStateFlow(lastState)
     val state = _state.asStateFlow()
 
     /** Increases when someone chooses another colour, which counts more than a colour to follow. */
@@ -66,7 +73,9 @@ class LedStrip(
         private set
 
     init {
+        if (lastState.on) news.trySend(Unit)
         scope.launch { handleNews() }
+        scope.launch { rememberStates() }
     }
 
     /** Requests a new state. [state] goes back to the previous one if the strip can't be reached. */
@@ -84,7 +93,7 @@ class LedStrip(
     }
 
     private suspend fun handleNews() {
-        var applied = LedState() // Not the current one, a request can already have changed it
+        var applied = lastState // Not the current one, a request can already have changed it
         var shown: LedState? = null // What the strip shows, null if unknown
         var isFollowing = false
         while (true) {
@@ -128,6 +137,23 @@ class LedStrip(
                 shown = if (isShown) target else null
                 isFollowing = true
                 if (!isShown) delay(RETRY_DELAY)
+            }
+        }
+    }
+
+    private suspend fun rememberStates() {
+        var remembered: LedState? = lastState
+        state.collectLatest {
+            if (it == remembered) return@collectLatest
+            delay(REMEMBER_DELAY)
+            remembered = null // Unknown if this is cancelled while saving
+            try {
+                remember(it)
+                remembered = it
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "Can't remember the state of the LED strip")
             }
         }
     }

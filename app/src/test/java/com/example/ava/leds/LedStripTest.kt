@@ -245,6 +245,76 @@ class LedStripTest {
     }
 
     @Test
+    fun should_go_back_to_last_state_at_start() = runTest {
+        val link = FakeLink()
+        LedStrip(coroutineContext, model, link, lastState = red).use { strip ->
+            assertEquals(red, strip.state.value)
+            strip.follow(color(1f)) // A film goes on at once
+            advanceTimeBy(100.milliseconds)
+            assertEquals(0, strip.colorChoices)
+            advanceTimeBy(FOLLOW_TIMEOUT + 1.seconds)
+            assertEquals(listOf(red.commands(), listOf(blue.commands()[1]), listOf(red.commands()[1])), link.sent)
+        }
+    }
+
+    @Test
+    fun should_not_touch_strip_that_was_off() = runTest {
+        val link = FakeLink()
+        val off = blue.copy(on = false)
+        LedStrip(coroutineContext, model, link, lastState = off).use { strip ->
+            advanceTimeBy(10.seconds)
+            assertEquals(off, strip.state.value)
+            assertEquals(emptyList(), link.sent)
+        }
+    }
+
+    @Test
+    fun should_keep_last_state_when_unreachable_at_start() = runTest {
+        val link = FakeLink(failures = 3)
+        LedStrip(coroutineContext, model, link, lastState = red).use { strip ->
+            advanceTimeBy(10.seconds)
+            assertEquals(red, strip.state.value)
+            strip.follow(color(1f))
+            advanceTimeBy(1.seconds)
+            assertEquals(listOf(blue.commands()), link.sent)
+        }
+    }
+
+    @Test
+    fun should_remember_only_where_a_slider_stops() = runTest {
+        val remembered = mutableListOf<LedState>()
+        LedStrip(coroutineContext, model, FakeLink(), lastState = red, remember = { remembered += it }).use { strip ->
+            advanceTimeBy(10.seconds)
+            repeat(20) {
+                strip.set(red.copy(brightness = (it + 1) / 20f - 0.01f))
+                advanceTimeBy(100.milliseconds)
+            }
+            strip.follow(color(1f))
+            advanceTimeBy(10.seconds)
+            assertEquals(listOf(red.copy(brightness = 0.99f)), remembered)
+            strip.set(red)
+            advanceTimeBy(10.seconds)
+            assertEquals(red, remembered.last())
+        }
+    }
+
+    @Test
+    fun should_go_on_when_state_cannot_be_remembered() = runTest {
+        val remembered = mutableListOf<LedState>()
+        var failures = 1
+        LedStrip(coroutineContext, model, FakeLink(), remember = {
+            if (failures-- > 0) throw IOException("Test failure")
+            remembered += it
+        }).use { strip ->
+            strip.set(red)
+            advanceTimeBy(5.seconds)
+            strip.set(blue)
+            advanceTimeBy(5.seconds)
+            assertEquals(listOf(blue), remembered)
+        }
+    }
+
+    @Test
     fun should_disconnect_when_idle() = FakeLink().let { link ->
         testStrip(link) { strip ->
             strip.set(red)

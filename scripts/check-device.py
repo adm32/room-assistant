@@ -1,10 +1,12 @@
 """Connects to the app on localhost like Home Assistant does, and checks the lights of two LED strips,
 the "Gemini" wake word and the settings. With --update, only checks that it finds an update.
 --released is for the released version without these settings, --kept checks that "Gemini" is still the
-wake word after that was upgraded, --outdated allows a new version and --killed that the
-app was killed before."""
+wake word after that was upgraded, --outdated allows a new version, --killed that the app was killed
+before and --commanded that the lights were switched before."""
 
 import asyncio
+import json
+import subprocess
 import sys
 import time
 
@@ -12,6 +14,7 @@ from aioesphomeapi import (APIClient, LightInfo, SelectInfo, TextSensorInfo, Upd
                            UpdateInfo)
 
 TIMEOUT = 90
+LED_SETTINGS = "/data/data/io.github.adm32.roomassistant/files/datastore/led_settings.json"
 
 
 async def connect() -> APIClient:
@@ -30,6 +33,18 @@ async def connect() -> APIClient:
 
 async def ignore(*_) -> None:
     pass
+
+
+async def check_remembered(brightness: float) -> None:
+    """The app saves what the second strip should show, before it gives up looking for the strip."""
+    for _ in range(40):
+        saved = subprocess.run(["adb", "shell", "cat", LED_SETTINGS], capture_output=True, text=True).stdout
+        state = json.loads(saved)["strips"][1].get("lastState", {})
+        if state.get("on") and state.get("brightness") == brightness:
+            print("Remembered:", state)
+            return
+        await asyncio.sleep(0.1)
+    raise AssertionError(f"Not remembered: {saved}")
 
 
 async def check_settings(client: APIClient, entities: list, states: dict) -> None:
@@ -62,14 +77,20 @@ async def main() -> None:
     client.subscribe_states(lambda state: states.update({state.key: state}))
     await asyncio.sleep(1)
     first, second = (light.key for light in lights)
+    print("Light at the start:", states[first])
+    if "--released" in sys.argv:
+        assert not states[first].state
+    elif "--commanded" not in sys.argv:  # What device-test.sh wrote into the settings
+        assert states[first].state and states[first].brightness == 0.25
+        assert (states[first].red, states[first].green, states[first].blue) == (1.0, 0.5, 0.0)
     client.light_command(second, state=True, brightness=0.5, rgb=(1.0, 0.0, 0.0), color_brightness=1.0)
-    await asyncio.sleep(1)
+    await asyncio.sleep(0.5)
     print("Lights:", states[first], states[second])
-    assert not states[first].state
     assert states[second].state and states[second].brightness == 0.5
     assert (states[second].red, states[second].green, states[second].blue) == (1.0, 0.0, 0.0)
 
     if "--released" not in sys.argv:
+        await check_remembered(0.5)
         await check_settings(client, entities, states)
 
     # Switching to "Gemini" makes the app load the model that was trained for it

@@ -67,6 +67,8 @@ You can change these in Home Assistant on the phone's device page, without touch
 3. Press **Stop** and **Start** on the home screen. The lights then show up in Home Assistant as
    LED Strip, LED Strip 2 and so on, and you can rename them there.
 
+The app remembers what the strips showed and goes back to that after it or the phone was restarted.
+
 The phone stays connected to the strips, so they react at once. To use their own app, press **Stop**
 first.
 

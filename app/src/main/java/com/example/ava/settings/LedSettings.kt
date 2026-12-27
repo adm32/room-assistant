@@ -3,6 +3,7 @@ package com.example.ava.settings
 import android.content.Context
 import androidx.datastore.dataStoreFile
 import com.example.ava.leds.LedModel
+import com.example.ava.leds.LedState
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -16,7 +17,7 @@ private const val SETTINGS_FILE_NAME = "led_settings.json"
 /**
  * A Bluetooth LED strip to control. [number] starts at 1 and tells the strips apart in Home
  * Assistant, so it stays the same when other strips are removed. [modelId] is set if the strip
- * needs other commands than its name suggests.
+ * needs other commands than its name suggests. [lastState] is what it goes back to when the app starts.
  */
 @Serializable
 data class LedStripSettings(
@@ -24,6 +25,7 @@ data class LedStripSettings(
     val deviceName: String,
     val address: String,
     val modelId: String? = null,
+    val lastState: LedState = LedState(),
 ) {
     /** Null if the strip isn't supported. */
     val model get() = modelId?.let { LedModel.forId(it) } ?: LedModel.forName(deviceName)
@@ -41,9 +43,12 @@ data class LedSettings(
         return LedSettings((strips + LedStripSettings(number, deviceName, address)).sortedBy { it.number })
     }
 
-    fun withModel(address: String, model: LedModel) = LedSettings(
-        strips.map { if (it.address == address) it.copy(modelId = model.id) else it }
-    )
+    fun withModel(address: String, model: LedModel) = change(address) { copy(modelId = model.id) }
+
+    fun withState(address: String, state: LedState) = change(address) { copy(lastState = state) }
+
+    private fun change(address: String, newSettings: LedStripSettings.() -> LedStripSettings) =
+        LedSettings(strips.map { if (it.address == address) it.newSettings() else it })
 
     fun minus(address: String) = LedSettings(strips.filter { it.address != address })
 }
