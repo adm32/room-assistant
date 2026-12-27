@@ -131,6 +131,7 @@ class DeviceBuilder @Inject constructor(
             objectId = "wake_word_sensitivity",
             icon = "mdi:ear-hearing",
             options = mapOf(
+                Sensitivity.LOW to "Low",
                 Sensitivity.NORMAL to "Normal",
                 Sensitivity.HIGH to "High",
                 Sensitivity.HIGHEST to "Very high"

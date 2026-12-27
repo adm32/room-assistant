@@ -50,6 +50,7 @@
     <string name="label_voice_satellite_second_wake_word">Wake word 2</string>
     <string name="label_sensitivity">Wake word sensitivity</string>
     <string name="description_sensitivity">Higher hears you from farther away and when you face another way, but wakes by mistake more often</string>
+    <string name="sensitivity_low">Low</string>
     <string name="sensitivity_normal">Normal</string>
     <string name="sensitivity_high">High</string>
     <string name="sensitivity_highest">Very high</string>

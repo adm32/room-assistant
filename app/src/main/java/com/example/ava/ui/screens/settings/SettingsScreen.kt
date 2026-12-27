@@ -105,6 +105,7 @@ fun SettingsScreen(
         }
         item {
             val names = mapOf(
+                Sensitivity.LOW to stringResource(R.string.sensitivity_low),
                 Sensitivity.NORMAL to stringResource(R.string.sensitivity_normal),
                 Sensitivity.HIGH to stringResource(R.string.sensitivity_high),
                 Sensitivity.HIGHEST to stringResource(R.string.sensitivity_highest)

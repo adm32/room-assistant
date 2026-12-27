@@ -53,7 +53,8 @@ async def check_settings(client: APIClient, entities: list, states: dict) -> Non
     print("Settings:", {name: states[entity.key].state for name, entity in selects.items()})
     assert list(selects) == ["Wake Word Sensitivity", "Microphone Mode"]
     for name, option in (("Wake Word Sensitivity", "Very high"), ("Microphone Mode", "Camcorder"),
-                         ("Wake Word Sensitivity", "High"), ("Microphone Mode", "Voice Recognition")):
+                         ("Wake Word Sensitivity", "Low"), ("Wake Word Sensitivity", "High"),
+                         ("Microphone Mode", "Voice Recognition")):
         client.select_command(selects[name].key, option)
         await asyncio.sleep(2)
         assert states[selects[name].key].state == option

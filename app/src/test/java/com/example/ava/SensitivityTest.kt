@@ -22,6 +22,9 @@ class SensitivityTest {
 
     @Test
     fun should_make_wake_words_easier_to_hear() {
+        assertEquals(0.97f, Sensitivity.LOW.applyTo(word("gemini", 0.93f)).cutoff, 0.001f)
+        assertEquals(0.98f, Sensitivity.LOW.applyTo(word("strict", 0.97f)).cutoff, 0.001f)
+        assertEquals(0.99f, Sensitivity.LOW.applyTo(word("stricter", 0.99f)).cutoff, 0.001f)
         assertEquals(0.93f, Sensitivity.NORMAL.applyTo(word("gemini", 0.93f)).cutoff, 0.001f)
         assertEquals(0.8f, Sensitivity.HIGH.applyTo(word("gemini", 0.93f)).cutoff, 0.001f)
         assertEquals(0.7f, Sensitivity.HIGHEST.applyTo(word("gemini", 0.93f)).cutoff, 0.001f)

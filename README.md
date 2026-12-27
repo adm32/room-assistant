@@ -51,12 +51,13 @@ under the phone's settings, also shows new versions and installs them.
 You can change these in Home Assistant on the phone's device page, without touching the phone:
 
 - **Wake Word Sensitivity:** higher hears you from farther away, but wakes by mistake more often.
+  Low is for films and music: Home Assistant can choose it while something plays.
 - **Microphone Mode:** phones differ in which one works best. Try **Camcorder** or **Unprocessed** if
   you are far away.
 - **Wake Word Score** shows how much the last sound that was a bit like the wake word was like it.
   Say the wake word a few times from where you normally are. If the scores are mostly just below the
-  limit, choose a higher sensitivity. For "Gemini", the limit is 93% for normal, 80% for high and 70%
-  for very high.
+  limit, choose a higher sensitivity. For "Gemini", the limit is 97% for low, 93% for normal, 80% for
+  high and 70% for very high.
 
 ## LED strips
 
