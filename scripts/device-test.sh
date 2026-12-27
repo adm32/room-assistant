@@ -28,7 +28,7 @@ trap finish EXIT
 
 tap() { # Taps the first element with an attribute that matches, like 'text="Settings"'
   local bounds
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
+  for _ in $(seq 30); do # Some emulators take long to show the app
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
     bounds=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -E " ($1)" |
       grep -oE 'bounds="[^"]+"' | grep -oE '[0-9]+' | head -4 | xargs) || true
