@@ -41,6 +41,11 @@ private val FLOW_PAUSE = 4.milliseconds
 /** The time until the next look at a flow whose colour is still the same. */
 private val FLOW_STILL_PAUSE = 15.milliseconds
 
+// Bluetooth stalls now and then. A flow catches up in steps of this size, because a jump would be
+// visible. It does jump when it is this far behind, after a film for example.
+private val FLOW_STEP = 40.milliseconds
+private val FLOW_JUMP = 1.seconds
+
 /** A strip without power is looked for less and less often, but at least this often. */
 internal val FLOW_RETRY_DELAY = 1.minutes
 
@@ -82,7 +87,7 @@ class LedStrip(
     val state = _state.asStateFlow()
 
     @Volatile
-    private var flowStart = timeSource.markNow()
+    private var flowClock = FlowClock(timeSource)
 
     /** Increases when someone chooses another colour, which counts more than a colour to follow. */
     @Volatile
@@ -99,7 +104,7 @@ class LedStrip(
     fun set(state: LedState) {
         val previous = _state.value
         if (!state.hasColorOf(previous) || state.flow != previous.flow) colorChoices++
-        if (state.flow != previous.flow) flowStart = timeSource.markNow()
+        if (state.flow != previous.flow) flowClock = FlowClock(timeSource)
         _state.value = state
         request.set(state)
         news.trySend(Unit)
@@ -193,7 +198,7 @@ class LedStrip(
     }
 
     /** What the strip should show at this moment. */
-    private fun LedState.now() = flow?.let { withColor(it.at(flowStart.elapsedNow())) } ?: this
+    private fun LedState.now() = flow?.let { withColor(it.at(flowClock.next())) } ?: this
 
     private suspend fun rememberStates() {
         var remembered: LedState? = lastState
@@ -245,6 +250,18 @@ class LedStrip(
     override fun close() {
         scope.cancel()
         disconnect()
+    }
+}
+
+/** Tells how far a flow is that starts now. */
+private class FlowClock(timeSource: TimeSource) {
+    private val start = timeSource.markNow()
+    private var position = Duration.ZERO
+
+    fun next(): Duration {
+        val behind = start.elapsedNow() - position
+        position += if (behind > FLOW_JUMP) behind else minOf(behind, FLOW_STEP)
+        return position
     }
 }
 

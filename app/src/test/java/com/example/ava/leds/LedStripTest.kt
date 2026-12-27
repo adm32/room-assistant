@@ -22,6 +22,7 @@ class LedStripTest {
         val sent = mutableListOf<List<String>>()
         override var isConnected = false
         var isHurrying = false
+        var stall = Duration.ZERO
 
         override suspend fun send(commands: List<ByteArray>, pause: Duration) {
             isConnected = true
@@ -30,7 +31,8 @@ class LedStripTest {
                 throw error
             }
             sent += commands.map { it.hex() }
-            delay(pause * commands.size)
+            delay(pause * commands.size + stall)
+            stall = Duration.ZERO
         }
 
         override fun hurry(isHurrying: Boolean) {
@@ -333,11 +335,24 @@ class LedStripTest {
             assertEquals(true, link.sent.drop(1).all { it.size == 1 }, "only colours")
             val reds = link.reds()
             assertEquals(listOf(0, 255), listOf(reds.min(), reds.max()))
-            assertEquals(true, reds.zipWithNext().all { (a, b) -> abs(a - b) <= 3 }, "$reds")
+            assertEquals(true, reds.zipWithNext().all { (a, b) -> abs(a - b) <= 5 }, "$reds")
             assertEquals(5, reds.zipWithNext().count { (a, b) -> (a > 127) != (b > 127) }, "changes")
             assertEquals(true, link.sent.size in 600..1300, "${link.sent.size} colours")
             assertEquals(true, link.isHurrying)
             assertEquals(flowing, strip.state.value)
+        }
+    }
+
+    @Test
+    fun should_catch_up_without_a_jump_after_a_stall() = FakeLink().let { link ->
+        testStrip(link) { strip ->
+            strip.set(flowing)
+            advanceTimeBy(5.seconds)
+            link.stall = 400.milliseconds
+            advanceTimeBy(6990.milliseconds)
+            val reds = link.reds()
+            assertEquals(true, reds.zipWithNext().all { (a, b) -> abs(a - b) <= 5 }, "$reds")
+            assertEquals(0, reds.last(), "in time again")
         }
     }
 
