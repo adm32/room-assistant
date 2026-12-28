@@ -249,13 +249,18 @@ class HubActivity : ComponentActivity() {
     private fun rememberOptions(now: HubSettings): List<HubOption> {
         val isHome = remember(sheet.isMenuOpen) { isHomeApp() }
         val seesSongs = remember(sheet.isMenuOpen) { phone.isAllowed() }
-        return remember(now, isHome, seesSongs) {
+        val lack = remember(sheet.isMenuOpen) { alwaysOnLack() }
+        return remember(now, isHome, seesSongs, lack) {
             listOf(
                 HubOption("Keep the screen on", "It only gets darker when nobody is near", now.staysOn) {
                     change { copy(staysOn = !staysOn) }
                 },
-                HubOption("Always-on display", "Thin lines on black when you turn the screen off", now.isAlwaysOn) {
+                if (lack == null) HubOption("Always-on display", "Thin lines on black when you turn the screen off", now.isAlwaysOn) {
                     change { copy(isAlwaysOn = !isAlwaysOn) }
+                } else HubOption("Always-on display", lack.note, false) {
+                    change { copy(isAlwaysOn = true) }
+                    sheet.isMenuOpen = false
+                    lack.open(this)
                 },
                 HubOption("Dynamic island", "Songs, timers and the charger around the camera", now.showsIsland) {
                     change { copy(showsIsland = !showsIsland) }

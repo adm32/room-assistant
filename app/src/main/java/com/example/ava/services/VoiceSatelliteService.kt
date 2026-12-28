@@ -197,7 +197,7 @@ class VoiceSatelliteService() : LifecycleService() {
         // the assistant is above the island
         lifecycleScope.launch { IslandOverlay(this@VoiceSatelliteService, hub, hubSettingsStore).run() }
         lifecycleScope.launch { AssistantOverlay(this@VoiceSatelliteService, hub, hubSettingsStore).run() }
-        lifecycleScope.launch { AlwaysOn(this@VoiceSatelliteService, hub, hubSettingsStore).run() }
+        lifecycleScope.launch { AlwaysOn(this@VoiceSatelliteService, hubSettingsStore, lastProblem).run() }
     }
 
     private fun updateNotificationOnStateChanges() = _voiceSatellite

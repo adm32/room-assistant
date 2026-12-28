@@ -20,8 +20,8 @@ private const val NO_PROBLEM = "None"
 private const val APP_PACKAGE = "com.example.ava"
 
 /**
- * Remembers why the app stopped unexpectedly, so that Home Assistant can show it and nobody has to
- * connect the phone to a computer to find out. Contains no names, addresses or anything that was said.
+ * Remembers why the app stopped unexpectedly, or what the phone didn't let it do, so that Home Assistant
+ * can show it and nobody has to connect the phone to a computer to find out. Contains no names, addresses or anything that was said.
  */
 @Singleton
 class LastProblem @Inject constructor(@param:ApplicationContext private val context: Context) {
@@ -45,11 +45,13 @@ class LastProblem @Inject constructor(@param:ApplicationContext private val cont
 
     fun record(error: Throwable) {
         Timber.e(error, "Unexpected error")
-        runCatching {
-            val text = "${now(System.currentTimeMillis())}: ${describe(error)}"
-            _text.value = text
-            file.writeText(text)
-        }
+        runCatching { record(describe(error)) }
+    }
+
+    fun record(problem: String) {
+        val text = "${now(System.currentTimeMillis())}: $problem"
+        _text.value = text
+        runCatching { file.writeText(text) }.onFailure { Timber.w(it, "Can't keep: $problem") }
     }
 
     @RequiresApi(Build.VERSION_CODES.R)

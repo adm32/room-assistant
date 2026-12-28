@@ -101,6 +101,8 @@ The screen stays on while the phone is charging or has enough battery. It gets d
 shows everything again, and pressing the button twice turns the screen off completely. It only does this while Room
 Assistant is the phone's home screen, and not below 15% without a charger. Android doesn't let apps draw while the screen
 sleeps, so the phone stays awake for it and uses a bit more battery. Turn off the phone's own always-on display.
+On a Xiaomi it also needs *Show on Lock screen* and *Open new windows while running in the background*. If something is
+missing, its line in the settings of the home screen says so and leads there.
 
 **Dynamic island.** The black shape around the camera shows the song on the computer, voice timers, the charger and a muted
 microphone. For songs that play on the phone, turn on **Music on this phone** in the settings of the home screen. Android

@@ -39,6 +39,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.example.ava.diagnostics.LastProblem
 import com.example.ava.hub.ui.AlwaysOnScreen
 import com.example.ava.hub.ui.AssistantDrop
 import com.example.ava.hub.ui.HubIsland
@@ -46,10 +47,12 @@ import com.example.ava.hub.ui.HubLook
 import com.example.ava.hub.ui.ISLAND_AT_REST
 import com.example.ava.hub.ui.LocalHubFonts
 import com.example.ava.hub.ui.LocalLightMaker
+import com.example.ava.permissions.SystemSetting
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -76,6 +79,25 @@ private val LOOKS_EVERY = 30.milliseconds
 
 /** While the screen turns off and on again, Android also stops what it shows for a moment. */
 private val STAYS_BEHIND_FOR = 1.5.seconds
+
+/** A phone that hasn't opened it by then won't. */
+private val OPENS_WITHIN = 5.seconds
+
+/** What the always-on display can't do without, and where the user can change it. */
+internal enum class AlwaysOnLack(val note: String, val open: (Context) -> Unit) {
+    HOME("Only works as the phone's home screen. Tap and choose Room Assistant.", { it.openHomeAppChoice() }),
+    XIAOMI(
+        "Tap and allow \"Show on Lock screen\" and \"Open new windows while running in the background\".",
+        { SystemSetting.XIAOMI_WINDOWS.open(it) }
+    )
+}
+
+/** Null if it can open. */
+internal fun Context.alwaysOnLack() = when {
+    !isHomeApp() -> AlwaysOnLack.HOME
+    !SystemSetting.XIAOMI_WINDOWS.isAllowed(this) -> AlwaysOnLack.XIAOMI
+    else -> null
+}
 
 internal enum class AfterOff { SHOW_LINES, SHOW_ALL, STAY_OFF }
 
@@ -106,9 +128,26 @@ internal fun brightnessFor(lux: Float) = when {
  * Opens the always-on display when the screen is turned off. Android only lets its own apps draw while
  * the screen sleeps, so it is turned on again at once, with thin lines on black.
  */
-class AlwaysOn(private val context: Context, private val hub: Hub, private val settings: HubSettingsStore) {
+class AlwaysOn(
+    private val context: Context,
+    private val settings: HubSettingsStore,
+    private val lastProblem: LastProblem
+) {
     /** Has to run on the main thread. */
-    suspend fun run() = callbackFlow {
+    suspend fun run() = coroutineScope {
+        screenOffs().collect {
+            val before = timesOpened
+            if (onScreenOff()) launch {
+                delay(OPENS_WITHIN)
+                // Android and Xiaomi don't say so when they keep an app from opening
+                if (timesOpened == before) lastProblem.record(
+                    "The phone didn't open the always-on display" + context.alwaysOnLack()?.let { lack -> ", missing: $lack" }.orEmpty()
+                )
+            }
+        }
+    }
+
+    private fun screenOffs() = callbackFlow<Unit> {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 trySend(Unit)
@@ -117,17 +156,17 @@ class AlwaysOn(private val context: Context, private val hub: Hub, private val s
         val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         awaitClose { context.unregisterReceiver(receiver) }
-    }.collect { onScreenOff() }
+    }
 
-    private suspend fun onScreenOff() {
+    /** Returns whether the always-on display should open now. */
+    private suspend fun onScreenOff(): Boolean {
         val openFor = openedAt?.let { (SystemClock.elapsedRealtime() - it).milliseconds }
         openedAt = null
         val isWanted = settings.isAlwaysOn.get() && context.isHomeApp() && context.batteries().first().canStayOn
-        when (afterScreenOff(openFor, isWanted)) {
-            AfterOff.SHOW_LINES -> open(isWaking = false)
-            AfterOff.SHOW_ALL -> open(isWaking = true)
-            AfterOff.STAY_OFF -> Unit
-        }
+        val next = afterScreenOff(openFor, isWanted)
+        Timber.d("The screen was turned off: $next")
+        if (next != AfterOff.STAY_OFF) open(isWaking = next == AfterOff.SHOW_ALL)
+        return next == AfterOff.SHOW_LINES
     }
 
     private fun open(isWaking: Boolean) {
@@ -140,6 +179,7 @@ class AlwaysOn(private val context: Context, private val hub: Hub, private val s
     companion object {
         /** Since when it is what the screen shows, null if it isn't. */
         internal var openedAt: Long? = null
+        internal var timesOpened = 0
     }
 }
 
@@ -178,6 +218,7 @@ class AlwaysOnActivity : ComponentActivity() {
         }
         if (isWaking) return
         AlwaysOn.openedAt = SystemClock.elapsedRealtime()
+        AlwaysOn.timesOpened++
         hub.start()
         apps.start()
         setContent {
