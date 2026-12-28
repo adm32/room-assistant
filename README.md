@@ -95,7 +95,16 @@ back after a restart. To go back, choose your old home app in Android's settings
 
 Hold a lamp for its colour and brightness, an app to take it away, or the time for the settings. Swipe up for all apps.
 The screen stays on while the phone is charging or has enough battery. It gets darker when nobody touches it, and from
-23:00 to 7:00 there is only a faint clock.
+23:00 to 7:00 there is only a faint clock. Swipe down for the notifications.
+
+**Always-on display.** Press the power button, and the home screen stays as thin lines on black. A tap or the power button
+shows everything again, and pressing the button twice turns the screen off completely. It only does this while Room
+Assistant is the phone's home screen, and not below 15% without a charger. Android doesn't let apps draw while the screen
+sleeps, so the phone stays awake for it and uses a bit more battery. Turn off the phone's own always-on display.
+
+**Dynamic island.** The black shape around the camera shows the song on the computer, voice timers, the charger and a muted
+microphone. Tap it for the buttons, or pull it down to talk to the assistant. It is also there above other apps, but there
+it can only be looked at, because Android's status bar gets the touches.
 
 What it shows comes from a computer at home. The computer connects to the phone on TCP port 6055 and sends one JSON object
 per line, see `hub/HubData.kt` and `scripts/home-screen.py`. Home Assistant keeps the lamps, batteries and weather up to

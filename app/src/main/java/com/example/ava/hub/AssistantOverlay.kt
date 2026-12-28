@@ -42,8 +42,8 @@ class AssistantOverlay(context: Context, private val hub: Hub, private val setti
     /** Has to run on the main thread. */
     suspend fun run() {
         try {
-            combine(hub.assistant, hub.look, settings.showsAssistant) { view, look, isWanted ->
-                if (isWanted && look == null) view else AssistantView()
+            combine(hub.assistant, hub.look, hub.isStarted, settings.showsAssistant) { view, look, isUsed, isWanted ->
+                if (isUsed && isWanted && look == null) view else AssistantView()
             }.collectLatest {
                 if (it.phase != AssistantPhase.HIDDEN) {
                     if (!window.isOpen) {

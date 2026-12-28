@@ -53,7 +53,10 @@ class Hub @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val store = HubStore(File(context.filesDir, "hub"))
     private val link = HubLink(scope, greeting = { listOf(hello(), shown()) }, onMessage = store::receive)
-    private val isStarted = MutableStateFlow(false)
+    private val _isStarted = MutableStateFlow(false)
+
+    /** Whether this phone uses the home screen. Nothing of it shows up before that. */
+    val isStarted = _isStarted.asStateFlow()
     private val pressed = MutableStateFlow<Map<String, HubThing>>(emptyMap())
     private val shines = Channel<HubThing>(1, BufferOverflow.DROP_OLDEST)
     private val voiceAssistant = MutableStateFlow<VoiceAssistant?>(null)
@@ -95,7 +98,7 @@ class Hub @Inject constructor(
 
     /** Called when the home screen is opened. Nothing listens on the network before that. */
     fun start() {
-        if (!isStarted.compareAndSet(expect = false, update = true)) return
+        if (!_isStarted.compareAndSet(expect = false, update = true)) return
         scope.launch(Dispatchers.IO) {
             store.load()
             link.start()

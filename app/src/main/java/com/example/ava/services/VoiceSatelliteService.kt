@@ -18,6 +18,7 @@ import com.example.ava.hub.AssistantOverlay
 import com.example.ava.hub.Hub
 import com.example.ava.hub.HubSettingsStore
 import com.example.ava.hub.IslandOverlay
+import com.example.ava.hub.isHomeApp
 import com.example.ava.notifications.createVoiceSatelliteServiceNotification
 import com.example.ava.notifications.createVoiceSatelliteServiceNotificationChannel
 import com.example.ava.nsd.NsdRegistration
@@ -191,6 +192,7 @@ class VoiceSatelliteService() : LifecycleService() {
 
     /** On the home screen, or on top of other apps. */
     private fun startShowingAssistant() {
+        if (isHomeApp()) hub.start()
         _voiceSatellite.onEach { hub.use(it?.voiceAssistant) }.launchIn(lifecycleScope)
         // the assistant is above the island
         lifecycleScope.launch { IslandOverlay(this@VoiceSatelliteService, hub, hubSettingsStore).run() }
