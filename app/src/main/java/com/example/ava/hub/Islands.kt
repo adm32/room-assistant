@@ -14,6 +14,10 @@ internal fun VoiceTimer.forIsland() = when (this) {
     is VoiceTimer.Paused -> IslandTimer(name, totalDuration.inWholeMilliseconds, left = remainingDuration.inWholeMilliseconds)
 }
 
+/** There is one island: what plays counts more than what doesn't, and then this phone more than the computer. */
+internal fun songOf(phone: HubMedia?, computer: HubMedia?) = listOfNotNull(phone, computer)
+    .filter { it.title.isNotEmpty() }.run { firstOrNull { it.isPlaying } ?: firstOrNull() }
+
 /** A song while it plays, and for a while after it was paused, so that it can go on with a tap. */
 internal fun Flow<HubMedia?>.whilePlayed(): Flow<HubMedia?> {
     var wasPlaying = false

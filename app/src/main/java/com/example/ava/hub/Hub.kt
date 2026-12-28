@@ -48,7 +48,7 @@ private val KEEPS_EVERY = 1.minutes
  */
 @Singleton
 class Hub @Inject constructor(
-    @ApplicationContext private val context: Context, settings: HubSettingsStore
+    @ApplicationContext private val context: Context, settings: HubSettingsStore, private val phone: PhoneMedia
 ) : HubActions {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val store = HubStore(File(context.filesDir, "hub"))
@@ -86,9 +86,13 @@ class Hub @Inject constructor(
     val assistant = voiceAssistant.flatMapLatest { it?.views() ?: flowOf(AssistantView()) }
         .stateIn(scope, SharingStarted.Eagerly, AssistantView())
 
+    /** What plays on this phone, if the user allowed the island to know that. */
+    val phoneSong = phone.song.stateIn(scope, SharingStarted.WhileSubscribed(5000), null)
+
     val island = combine(
         voiceAssistant.flatMapLatest { it?.allTimers ?: flowOf(emptyList()) }.map { it.firstOrNull()?.forIsland() },
-        state.map { if (it.isBusy) null else it.media }.distinctUntilChanged().whilePlayed(),
+        combine(state, phoneSong) { state, song -> songOf(song?.media, state.media.takeUnless { state.isBusy }) }
+            .distinctUntilChanged().whilePlayed(),
         context.batteries().notices().onStart { emit(null) },
         voiceAssistant.flatMapLatest { it?.voiceInput?.muted ?: flowOf(false) }, ::Island
     ).stateIn(scope, SharingStarted.WhileSubscribed(5000), Island())
@@ -165,6 +169,10 @@ class Hub @Inject constructor(
 
     override fun media(what: String) {
         link.send(buildJsonObject { put("do", what) })
+    }
+
+    override fun islandMedia(what: String) {
+        if (island.value.media.let { it != null && it == phoneSong.value?.media }) phone.command(what) else media(what)
     }
 
     override fun talk() {

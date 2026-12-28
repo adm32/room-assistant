@@ -80,6 +80,7 @@ interface HubActions {
     fun switch(thing: HubThing) {}
     fun shine(thing: HubThing, color: Int?, brightness: Int?) {}
     fun media(what: String) {}
+    fun islandMedia(what: String) {}
     fun open(url: String) {}
     fun talk() {}
     fun stopRinging() {}

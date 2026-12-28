@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
+import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -189,8 +190,18 @@ class AlwaysOnActivity : ComponentActivity() {
         }
     }
 
+    /** Only a short tap counts, not what happens in a pocket. */
+    private val taps by lazy {
+        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapUp(event: MotionEvent): Boolean {
+                leave()
+                return true
+            }
+        })
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_UP) leave()
+        taps.onTouchEvent(event)
         return true
     }
 
@@ -260,7 +271,7 @@ class AlwaysOnActivity : ComponentActivity() {
                 hasOnlyClock = hasOnlyClock
             )
             if (hasIsland && (!hasOnlyClock || island.timer != null)) HubIsland(
-                island, cover, camera = camera, isFaint = true, isCovered = view.phase != AssistantPhase.HIDDEN
+                island, rememberCover(hub, island.media), camera = camera, isFaint = true, isCovered = view.phase != AssistantPhase.HIDDEN
             )
         }
     }

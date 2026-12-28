@@ -240,6 +240,13 @@ async def main() -> None:
     await asyncio.sleep(2)
     picture("island-timer")
 
+    print("== Songs of this phone")
+    adb("shell", f"cmd notification allow_listener {APP}/com.example.ava.hub.SongListener")
+    await wait_for("The app may see what plays on this phone", lambda: "ServiceRecord" in adb(
+        "shell", "dumpsys", "activity", "services", f"{APP}/com.example.ava.hub.SongListener"))
+    await asyncio.sleep(2)
+    expect("The home screen goes on", is_in_front())
+
     print("== Always-on display")
     adb("shell", "input keyevent POWER")
     await wait_for("The home screen stays as lines when the screen is turned off", lambda: "AlwaysOn" in resumed() and is_awake())

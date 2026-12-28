@@ -103,7 +103,8 @@ Assistant is the phone's home screen, and not below 15% without a charger. Andro
 sleeps, so the phone stays awake for it and uses a bit more battery. Turn off the phone's own always-on display.
 
 **Dynamic island.** The black shape around the camera shows the song on the computer, voice timers, the charger and a muted
-microphone. Tap it for the buttons, or pull it down to talk to the assistant. It is also there above other apps, but there
+microphone. For songs that play on the phone, turn on **Music on this phone** in the settings of the home screen. Android
+calls this notification access; the app doesn't look at your notifications. Tap the island for the buttons, or pull it down to talk to the assistant. It is also there above other apps, but there
 it can only be looked at, because Android's status bar gets the touches.
 
 What it shows comes from a computer at home. The computer connects to the phone on TCP port 6055 and sends one JSON object

@@ -95,6 +95,9 @@ class HubActivity : ComponentActivity() {
     @Inject
     lateinit var settings: HubSettingsStore
 
+    @Inject
+    lateinit var phone: PhoneMedia
+
     private val serviceViewModel: ServiceViewModel by viewModels()
     private val sheet = HubSheet()
     private var touchedAt by mutableLongStateOf(SystemClock.elapsedRealtime())
@@ -197,7 +200,7 @@ class HubActivity : ComponentActivity() {
                 sheet = sheet
             )
             if (hasIsland && (look != HubLook.DARK || island.timer != null)) HubIsland(
-                island, cover, camera = camera, actions = host, isFaint = look == HubLook.DARK,
+                island, rememberCover(hub, island.media), camera = camera, actions = host, isFaint = look == HubLook.DARK,
                 isCovered = view.phase != AssistantPhase.HIDDEN
             )
         }
@@ -244,7 +247,8 @@ class HubActivity : ComponentActivity() {
     @Composable
     private fun rememberOptions(now: HubSettings): List<HubOption> {
         val isHome = remember(sheet.isMenuOpen) { isHomeApp() }
-        return remember(now, isHome) {
+        val seesSongs = remember(sheet.isMenuOpen) { phone.isAllowed() }
+        return remember(now, isHome, seesSongs) {
             listOf(
                 HubOption("Keep the screen on", "It only gets darker when nobody is near", now.staysOn) {
                     change { copy(staysOn = !staysOn) }
@@ -254,6 +258,10 @@ class HubActivity : ComponentActivity() {
                 },
                 HubOption("Dynamic island", "Songs, timers and the charger around the camera", now.showsIsland) {
                     change { copy(showsIsland = !showsIsland) }
+                },
+                HubOption("Music on this phone", "Shows its songs in the island too", seesSongs) {
+                    sheet.isMenuOpen = false
+                    phone.openPermission()
                 },
                 HubOption("Night clock", "Only a faint clock from 23:00 to 7:00", now.isDarkAtNight) {
                     change { copy(isDarkAtNight = !isDarkAtNight) }

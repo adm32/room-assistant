@@ -194,7 +194,7 @@ fun HubIsland(
         ) { (open, shows) ->
             Box(Modifier.fillMaxSize()) {
                 when {
-                    open == Opened.MEDIA -> LargeMedia(island.media, cover) { touched++; actions?.media(it) }
+                    open == Opened.MEDIA -> LargeMedia(island.media, cover) { touched++; actions?.islandMedia(it) }
                     open == Opened.TIMER -> LargeTimer(timer) { opened = null; actions?.stopRinging() }
                     shows == Shows.MEDIA -> Sides(
                         { Cover(cover, 23.dp, 6.5.dp) }, { Bars(island.media, cover, DpSize(19.dp, 15.dp), !isFaint) }

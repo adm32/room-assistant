@@ -61,6 +61,7 @@ internal fun rememberTime(): State<LocalDateTime> = produceState(LocalDateTime.n
 /** The picture of what is playing. */
 @Composable
 internal fun rememberCover(hub: Hub, media: HubMedia?): ImageBitmap? {
+    val song by hub.phoneSong.collectAsStateWithLifecycle()
     val picture by hub.cover.collectAsStateWithLifecycle()
     val cover = produceState<Pair<String, ImageBitmap>?>(null, picture) {
         value = withContext(Dispatchers.Default) {
@@ -69,6 +70,7 @@ internal fun rememberCover(hub: Hub, media: HubMedia?): ImageBitmap? {
             }
         }
     }.value
+    if (media != null && media == song?.media) return song?.cover
     return cover?.takeIf { it.first == media?.cover }?.second
 }
 

@@ -51,6 +51,17 @@ class IslandTest {
     }
 
     @Test
+    fun should_show_the_song_that_plays() {
+        val here = HubMedia("Here")
+        val there = HubMedia("There")
+        assertEquals(here, songOf(here, there))
+        assertEquals(there.copy(isPlaying = true), songOf(here, there.copy(isPlaying = true)))
+        assertEquals(here.copy(isPlaying = true), songOf(here.copy(isPlaying = true), there.copy(isPlaying = true)))
+        assertEquals(there, songOf(HubMedia(), there))
+        assertEquals(null, songOf(null, null))
+    }
+
+    @Test
     fun should_keep_a_paused_song_for_a_while() = runTest {
         val song = HubMedia("Song", isPlaying = true)
         val paused = song.copy(isPlaying = false)
