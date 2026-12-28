@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import com.example.ava.MainActivity
+import com.example.ava.hub.isHomeApp
 import com.example.ava.notifications.showNotListeningNotification
 import com.example.ava.settings.VoiceSatelliteSettingsStore
 import dagger.hilt.android.AndroidEntryPoint
@@ -33,9 +34,11 @@ const val EXTRA_START_SATELLITE = "com.example.ava.START_SATELLITE"
  */
 suspend fun Context.openAppToStartSatellite() {
     if (Settings.canDrawOverlays(this)) {
+        // The home screen starts it as well, and shouldn't be covered
+        val app = if (isHomeApp()) Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        else Intent(this, MainActivity::class.java)
         startActivity(
-            Intent(this, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(EXTRA_START_SATELLITE, true)
         )
         // Android doesn't tell if the maker of the phone prevented that

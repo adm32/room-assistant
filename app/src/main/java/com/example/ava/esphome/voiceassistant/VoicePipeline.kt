@@ -35,7 +35,9 @@ class VoicePipeline(
     /** Whether to stay quiet if the reply only says that a command was carried out. */
     private val quietAfterCommands: suspend () -> Boolean = { false },
     /** Whether this interrupts another run, which Home Assistant then still reports the end of. */
-    private val interruptsRun: Boolean = false
+    private val interruptsRun: Boolean = false,
+    /** Gets what was understood and the reply as soon as they are known. */
+    private val wordsChanged: (SpokenWords) -> Unit = {}
 ) {
     private var continueConversation = false
     private val micAudioBuffer = ArrayDeque<ByteString>()
@@ -111,6 +113,7 @@ class VoicePipeline(
                 ttsPlayed = false
                 request = ""
                 stayQuiet = false
+                wordsChanged(SpokenWords())
                 // Prepare TTS playback
                 ttsStreamUrl = voiceEvent.dataList.firstOrNull { data -> data.name == "url" }?.value
                 // Init the player early so it gains system audio focus, this ducks any
@@ -121,7 +124,10 @@ class VoicePipeline(
 
             VoiceAssistantEvent.VOICE_ASSISTANT_STT_VAD_END, VoiceAssistantEvent.VOICE_ASSISTANT_STT_END -> {
                 // Received after the user has finished speaking
-                voiceEvent.dataList.firstOrNull { data -> data.name == "text" }?.value?.let { request = it }
+                voiceEvent.dataList.firstOrNull { data -> data.name == "text" }?.value?.let {
+                    request = it
+                    wordsChanged(SpokenWords(request))
+                }
                 updateState(Processing)
             }
 
@@ -145,8 +151,9 @@ class VoicePipeline(
 
             VoiceAssistantEvent.VOICE_ASSISTANT_TTS_START -> {
                 // TTS response is being generated
-                updateState(Responding)
                 val reply = voiceEvent.dataList.firstOrNull { data -> data.name == "text" }?.value ?: ""
+                wordsChanged(SpokenWords(request, reply))
+                updateState(Responding)
                 if (isErrorReport(reply)) return onError("reply", reply)
                 stayQuiet = !continueConversation && isConfirmation(reply, request) && quietAfterCommands()
             }

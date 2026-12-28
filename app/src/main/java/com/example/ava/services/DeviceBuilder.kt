@@ -27,6 +27,7 @@ import com.example.ava.esphome.voiceassistant.VoiceAssistant
 import com.example.ava.esphome.voiceassistant.VoiceInputImpl
 import com.example.ava.esphome.voiceassistant.VoiceOutputImpl
 import com.example.ava.esphome.wakeword.WakeWord
+import com.example.ava.hub.Hub
 import com.example.ava.leds.BluetoothLedLink
 import com.example.ava.leds.LedFlow
 import com.example.ava.leds.LedStrip
@@ -60,7 +61,8 @@ class DeviceBuilder @Inject constructor(
     private val playerSettingsStore: PlayerSettingsStore,
     private val ledSettingsStore: LedSettingsStore,
     private val updates: Updates,
-    private val lastProblem: LastProblem
+    private val lastProblem: LastProblem,
+    private val hub: Hub
 ) {
     suspend fun buildVoiceSatellite(coroutineContext: CoroutineContext): EspHomeDevice {
         val satelliteSettings = satelliteSettingsStore.get()
@@ -119,7 +121,7 @@ class DeviceBuilder @Inject constructor(
                     getState = playerSettingsStore.repeatTimerFinishedSound
                 ) { playerSettingsStore.repeatTimerFinishedSound.set(it) }
             ) + ledSettingsStore.get().strips.toLightEntities(coroutineContext, satelliteSettings.serverPort + 1) +
-                    tuningEntities(wakeWord)
+                    tuningEntities(wakeWord) + hub.home
         )
     }
 

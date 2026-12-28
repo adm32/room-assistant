@@ -90,6 +90,10 @@
     <string name="notification_update">New version of Room Assistant</string>
     <string name="notification_update_text">Tap to install it</string>
     <string name="label_not_now">Not now</string>
+    <string name="label_hub">Home screen</string>
+    <string name="description_hub">Lamps, batteries, the computer and your apps at a glance, and the assistant when you talk. Tap to open it.</string>
+    <string name="label_hub_home">Use as the phone\'s home screen</string>
+    <string name="description_hub_home">The home button opens it, and it is always there. You can go back at any time.</string>
     <string name="label_auto_update">Automatic updates</string>
     <string name="description_auto_update">Looks for a new version and better wake words on GitHub twice a day, and installs them when you aren\'t using the assistant</string>
     <string name="label_allow_updates">Allow installing updates</string>

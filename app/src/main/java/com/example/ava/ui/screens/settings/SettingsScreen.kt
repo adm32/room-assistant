@@ -66,6 +66,9 @@ fun SettingsScreen(
             KeepRunningSettings()
         }
         item {
+            HubSettingItems()
+        }
+        item {
             SettingItem(
                 modifier = Modifier.clickable { navController.navigate(Leds) },
                 name = stringResource(R.string.label_led_strips),

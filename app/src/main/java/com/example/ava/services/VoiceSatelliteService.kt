@@ -13,6 +13,9 @@ import com.example.ava.esphome.Connected
 import com.example.ava.esphome.Disconnected
 import com.example.ava.esphome.EspHomeDevice
 import com.example.ava.esphome.Stopped
+import com.example.ava.hub.AssistantOverlay
+import com.example.ava.hub.Hub
+import com.example.ava.hub.HubSettingsStore
 import com.example.ava.notifications.createVoiceSatelliteServiceNotification
 import com.example.ava.notifications.createVoiceSatelliteServiceNotificationChannel
 import com.example.ava.nsd.NsdRegistration
@@ -58,6 +61,12 @@ class VoiceSatelliteService() : LifecycleService() {
     @Inject
     lateinit var lastProblem: LastProblem
 
+    @Inject
+    lateinit var hub: Hub
+
+    @Inject
+    lateinit var hubSettingsStore: HubSettingsStore
+
     private val wifiWakeLock = WifiWakeLock()
     private var voiceSatelliteNsd = AtomicReference<NsdRegistration?>(null)
     private val _voiceSatellite = MutableStateFlow<EspHomeDevice?>(null)
@@ -98,6 +107,7 @@ class VoiceSatelliteService() : LifecycleService() {
         startNetworkSettingsObserver()
         startTaskerStateObserver()
         startUpdates()
+        startShowingAssistant()
     }
 
     class VoiceSatelliteBinder(val service: VoiceSatelliteService) : Binder()
@@ -170,10 +180,17 @@ class VoiceSatelliteService() : LifecycleService() {
     private fun startUpdates() = lifecycleScope.launch {
         _voiceSatellite.collectLatest { satellite ->
             if (satellite != null) updates.run(isBusy = {
-                satellite.voiceAssistant.state.first() !in listOf(Connected, Disconnected) ||
+                hub.state.value.isBusy ||
+                        satellite.voiceAssistant.state.first() !in listOf(Connected, Disconnected) ||
                         satellite.voiceAssistant.allTimers.first().isNotEmpty()
             })
         }
+    }
+
+    /** On the home screen, or on top of other apps. */
+    private fun startShowingAssistant() {
+        _voiceSatellite.onEach { hub.use(it?.voiceAssistant) }.launchIn(lifecycleScope)
+        lifecycleScope.launch { AssistantOverlay(this@VoiceSatelliteService, hub, hubSettingsStore).run() }
     }
 
     private fun updateNotificationOnStateChanges() = _voiceSatellite

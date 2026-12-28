@@ -62,6 +62,17 @@ class VoiceAssistant(
     private val subscription = MutableSharedFlow<MessageLite>()
     private val _state = MutableStateFlow<EspHomeState>(Disconnected)
     val state = _state.asStateFlow()
+    private val _words = MutableStateFlow(SpokenWords())
+    val words = _words.asStateFlow()
+    private val _isWaking = MutableStateFlow(false)
+
+    /** Whether it heard its name but doesn't listen yet, because its sound is played first. */
+    val isWaking = _isWaking.asStateFlow()
+
+    /** How loud somebody speaks while it listens, from 0 to 1. */
+    @Volatile
+    var level = 0f
+        private set
 
     private var pipeline: VoicePipeline? = null
     private var announcement: Announcement? = null
@@ -150,6 +161,7 @@ class VoiceAssistant(
             is VoiceAssistantAnnounceRequest -> handleAnnouncement(
                 startConversation = message.startConversation,
                 mediaId = message.mediaId,
+                text = message.text,
                 preannounceId = message.preannounceMediaId
             )
 
@@ -189,9 +201,11 @@ class VoiceAssistant(
     private suspend fun handleAnnouncement(
         startConversation: Boolean,
         mediaId: String,
+        text: String,
         preannounceId: String
     ) {
         resetState()
+        _words.value = SpokenWords(reply = text)
         announcement = Announcement(
             scope = scope,
             voiceOutput = voiceOutput,
@@ -206,7 +220,10 @@ class VoiceAssistant(
 
     private suspend fun handleAudioResult(audioResult: AudioResult) {
         when (audioResult) {
-            is AudioResult.Audio -> pipeline?.processMicAudio(audioResult.audio)
+            is AudioResult.Audio -> {
+                level = loudness(audioResult.audio)
+                pipeline?.processMicAudio(audioResult.audio)
+            }
 
             is AudioResult.WakeDetected ->
                 onWakeDetected(audioResult)
@@ -257,6 +274,8 @@ class VoiceAssistant(
             newPipeline.start()
             return
         }
+        _words.value = SpokenWords()
+        _isWaking.value = true
         voiceOutput.duck()
         if (keepsTalking()) {
             // No wake sound, it would drown out the first words
@@ -277,10 +296,14 @@ class VoiceAssistant(
             if (it) voiceOutput.duck()
             voiceInput.isStreaming = it
         },
-        stateChanged = { _state.value = it },
+        stateChanged = {
+            _state.value = it
+            _isWaking.value = false
+        },
         ended = { onTtsFinished(it) },
         quietAfterCommands = quietAfterCommands,
-        interruptsRun = interruptsRun
+        interruptsRun = interruptsRun,
+        wordsChanged = { _words.value = it }
     )
 
     private suspend fun doStopAssistant() {
@@ -348,6 +371,8 @@ class VoiceAssistant(
         _ringingTimer.update { null }
         voiceInput.isStreaming = false
         voiceOutput.stopTTS()
+        _isWaking.value = false
+        level = 0f
         _state.value = newState
     }
 

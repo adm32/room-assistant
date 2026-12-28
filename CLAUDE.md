@@ -11,7 +11,9 @@
   run again before looking for a reason in the code, but never release on a red run.
 - A phone answers only one Home Assistant at a time on port 6053. Don't connect to one that is in use.
 - The message with the screen's colours (`leds/ScreenColors.kt`) is shared with the program on the PC that sends it.
-  Change both or neither.
+  Change both or neither. The same goes for what the home screen gets and sends (`hub/HubLink.kt`, `hub/HubData.kt`).
+- The home screen's look (`hub/ui`) only uses Compose, not Android, so that it can be drawn on a computer. The drop of
+  glass is a program for the graphics chip in `hub/ui/HubLight.kt`.
 - Code from Ava stays close to the original, so that its updates can still be taken over.
 - The branch `wake-word-training` has the training of the general "Gemini" model. Models trained on someone's own voice
   don't belong in this public repository.

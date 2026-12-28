@@ -32,6 +32,12 @@ The LED strip commands in `app/src/main/java/com/example/ava/leds/LedModel.kt` c
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
+## Letters of the home screen
+
+`app/src/main/res/font/hub_display.ttf` and `hub_text.ttf` are [Inter](https://github.com/rsms/inter) by the
+Inter Project Authors with fewer characters and other widths and heights, under the
+[SIL Open Font License 1.1](app/src/main/assets/fonts/LICENSE.txt).
+
 ## "Gemini" wake word
 
 `app/src/main/assets/wakeWords/gemini.tflite` was trained for this app with
