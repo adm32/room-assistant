@@ -59,6 +59,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -452,7 +454,7 @@ private fun MenuLine(title: String, note: String = "", isOn: Boolean? = null, on
             val at by animateFloatAsState(if (isOn) 1f else 0f, tween(180))
             Canvas(Modifier.padding(start = 14.dp).size(51.dp, 31.dp)) {
                 val round = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
-                drawRoundRect(androidx.compose.ui.graphics.lerp(Color(0xFF39393D), Color(0xFF30D158), at), cornerRadius = round)
+                drawRoundRect(androidx.compose.ui.graphics.lerp(Color(0x38FFFFFF), Color(0xFF30D158), at), cornerRadius = round)
                 val r = size.height / 2 - 2.dp.toPx()
                 drawCircle(
                     Color.White, r,
@@ -490,7 +492,7 @@ private fun AllApps(
             Box(Modifier.weight(1f)) {
                 if (words.isEmpty()) Words("Search", 16f, color = secondary)
                 BasicTextField(
-                    words, { words = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    words, { words = it }, Modifier.fillMaxWidth().semantics { contentDescription = "Search" }, singleLine = true,
                     textStyle = TextStyle(
                         Color.White, 16.sp, FontWeight.Bold, fontFamily = LocalHubFonts.current.text
                     ),
