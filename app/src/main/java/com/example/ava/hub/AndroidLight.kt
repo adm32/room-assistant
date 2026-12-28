@@ -1,6 +1,7 @@
 package com.example.ava.hub
 
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.Brush
@@ -20,8 +21,12 @@ private class AndroidLight(source: String) : LightProgram {
 
     override fun brush(): Brush = ShaderBrush(shader)
 
-    override fun effect(): RenderEffect =
-        AndroidRenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+    override fun effect(blur: Float): RenderEffect {
+        val program = AndroidRenderEffect.createRuntimeShaderEffect(shader, "content")
+        if (blur <= 0) return program.asComposeRenderEffect()
+        val soft = AndroidRenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP)
+        return AndroidRenderEffect.createChainEffect(program, soft).asComposeRenderEffect()
+    }
 }
 
 internal val androidLight: (String) -> LightProgram? = { source ->

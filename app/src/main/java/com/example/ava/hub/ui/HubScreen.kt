@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -151,10 +152,13 @@ fun HubScreen(
     var touched by remember { mutableStateOf(0) }
     val current by rememberUpdatedState(host)
 
-    CompositionLocalProvider(LocalPoint provides point) {
+    // the screen behind the sheets, only needed while one is open
+    val backdrop = rememberGraphicsLayer()
+    CompositionLocalProvider(LocalPoint provides point, LocalBackdrop provides backdrop) {
         Box(
             Modifier
                 .fillMaxSize()
+                .then(if (sheet.isAnyOpen) Modifier.asBackdrop(backdrop) else Modifier)
                 .graphicsLayer {
                     translationX = shift.x
                     translationY = shift.y
@@ -474,7 +478,7 @@ private fun AllApps(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color(0xE60B0D12))
+            .softBackdrop(Color(0x99090C14), Color(0xE60B0D12))
             .pointerInput(Unit) { detectTapGestures { onClose() } }
             .padding(top = insets.calculateTopPadding() + 12.dp)
             .padding(horizontal = 14.dp)

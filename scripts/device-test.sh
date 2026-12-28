@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Runs the app on a rooted emulator and checks it the way Home Assistant uses it, then checks that
-# it comes back by itself. Usage: device-test.sh app.apk kill|reboot|update|upgrade|voice
+# it comes back by itself. Usage: device-test.sh app.apk kill|reboot|update|upgrade|voice|hub
 # For update, old-app/ has an old version of the app that looks for updates on port 8000 of this
 # computer, and update.json is next to app.apk. For upgrade, it has the released version.
-# Needs adb and the Python package aioesphomeapi. Leaves screenshots and logs in device-test/.
+# Needs adb and the Python packages aioesphomeapi and Pillow. Leaves screenshots and logs in device-test/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 APK=$1
@@ -177,6 +177,12 @@ PYTHON
     python3 scripts/voice-runs.py 1 --sound-failure
     [ "$(adb shell pidof "$APP")" = "$PID" ]
     check after-commands --commanded
+    ;;
+  hub)
+    adb shell pm enable "$APP/com.example.ava.hub.HomeAlias"
+    adb shell cmd role add-role-holder android.app.role.HOME "$APP"
+    python3 scripts/home-screen.py
+    check after-crash --killed
     ;;
   upgrade)
     # Only shows how the released version does, the new one has its own scenario for that

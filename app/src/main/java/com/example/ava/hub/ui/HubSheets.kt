@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ava.hub.HubThing
@@ -66,34 +68,39 @@ internal fun Words(
     maxLines = lines, overflow = TextOverflow.Ellipsis
 )
 
-/** A dark sheet from the bottom, closed by a tap beside it or by pulling it down. */
+/** A sheet of liquid glass from the bottom, closed by a tap beside it or by pulling it down. */
 @Composable
 internal fun Sheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val close by rememberUpdatedState(onClose)
+    val rise = rememberRise()
+    var pulled by remember { mutableFloatStateOf(0f) }
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(Color.Black.copy(alpha = 0.26f))
             .pointerInput(Unit) { detectTapGestures { close() } }
     ) {
-        Column(
-            Modifier
+        LiquidGlass(
+            corner = 40.dp,
+            modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .offset { IntOffset(0, ((1 - rise.value) * 90.dp.toPx() + pulled).toInt()) }
                 .padding(10.dp)
                 .fillMaxWidth()
-                .background(Color(0xF21C1C1E), SmoothShape(110f))
                 .pointerInput(Unit) { detectTapGestures { } }
                 .pointerInput(Unit) {
-                    var way = 0f
-                    detectVerticalDragGestures(onDragStart = { way = 0f }) { _, by ->
-                        way += by
-                        if (way > 60.dp.toPx()) close()
-                    }
+                    detectVerticalDragGestures(
+                        onDragEnd = { if (pulled > 60.dp.toPx()) close() else pulled = 0f },
+                        onDragCancel = { pulled = 0f }
+                    ) { _, by -> pulled = (pulled + by).coerceAtLeast(0f) }
                 }
-                .padding(horizontal = 22.dp, vertical = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            content = content
-        )
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                content = content
+            )
+        }
     }
 }
 

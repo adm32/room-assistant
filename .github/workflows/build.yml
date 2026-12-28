@@ -110,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [kill, reboot, update, upgrade, voice]
+        scenario: [kill, reboot, update, upgrade, voice, hub]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v5
@@ -126,7 +126,7 @@ jobs:
           rm old-app/*
           curl -sSfL --retry 5 -o old-app/released.apk \
             https://github.com/adm32/room-assistant/releases/download/v0.6.2-room.5/room-assistant-0.6.2-room.5-release.apk
-      - run: pip install --break-system-packages aioesphomeapi==46.35.1
+      - run: pip install --break-system-packages aioesphomeapi==46.35.1 Pillow
       - name: Allow hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -145,6 +145,26 @@ jobs:
         with:
           name: device-test-${{ matrix.scenario }}
           path: device-test
+
+  # Only on this branch: puts the pictures of the home screen where they can be seen without signing in
+  pictures:
+    if: always() && github.ref_name == 'home-screen'
+    needs: device-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v5
+        with:
+          name: device-test-hub
+          path: pictures
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan test-pictures && git rm -rfq . && ls -la pictures
+          rm -f pictures/logcat*.txt && git add pictures
+          git commit -qm "Pictures of $GITHUB_SHA" && git push -q origin "test-pictures:test-pictures-$GITHUB_RUN_NUMBER"
 
   release:
     if: github.ref_type == 'tag'

@@ -11,8 +11,8 @@ interface LightProgram {
     /** Draws on top of what is there. */
     fun brush(): Brush
 
-    /** Changes what a layer shows, which the program knows as "content". */
-    fun effect(): RenderEffect
+    /** Changes what a layer shows, which the program knows as "content" and gets softer by [blur] pixels. */
+    fun effect(blur: Float = 0f): RenderEffect
 }
 
 /** Makes a [LightProgram], or null if the device is too old for it (below Android 13). */
