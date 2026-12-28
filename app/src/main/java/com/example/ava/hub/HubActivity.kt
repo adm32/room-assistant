@@ -1,13 +1,11 @@
 package com.example.ava.hub
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.app.WallpaperManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.WindowManager
@@ -16,66 +14,57 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
-import androidx.compose.foundation.layout.union
+import androidx.compose.animation.core.animate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
-import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.example.ava.MainActivity
-import com.example.ava.hub.ui.AssistantDrop
-import com.example.ava.hub.ui.HubActions
-import com.example.ava.hub.ui.HubApp
-import com.example.ava.hub.ui.HubHost
-import com.example.ava.hub.ui.HubIsland
 import com.example.ava.hub.ui.HubLook
 import com.example.ava.hub.ui.HubOption
-import com.example.ava.hub.ui.HubScreen
-import com.example.ava.hub.ui.HubSheet
-import com.example.ava.hub.ui.HubWallpaper
-import com.example.ava.hub.ui.ISLAND_AT_REST
 import com.example.ava.hub.ui.LocalHubFonts
 import com.example.ava.hub.ui.LocalLightMaker
+import com.example.ava.hub.ui.swing
 import com.example.ava.notifications.cancelNotListeningNotification
 import com.example.ava.services.EXTRA_START_SATELLITE
 import com.example.ava.services.wasAppOpened
 import com.example.ava.ui.services.ServiceViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import timber.log.Timber
-import java.time.Duration
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private val DIM_AFTER = 10.minutes
+
+/** The always-on display goes away this quickly, in milliseconds. */
+private const val HANDS_OVER_WITHIN = 2500L
 private val DARK_AFTER = 30.seconds
+
 /** How the screen looks after nobody has touched it for a while. */
 internal fun lookAfter(idle: kotlin.time.Duration, hour: Int, isBusy: Boolean, isDarkAtNight: Boolean) = when {
     idle < DARK_AFTER -> HubLook.NORMAL
     isBusy || isDarkAtNight && isNight(hour) -> HubLook.DARK
+    // a bright screen would be in the way of sleep
+    isNight(hour) -> HubLook.OUTLINE
     idle >= DIM_AFTER -> HubLook.DIM
     else -> HubLook.NORMAL
 }
@@ -98,11 +87,20 @@ class HubActivity : ComponentActivity() {
     @Inject
     lateinit var phone: PhoneMedia
 
+    @Inject
+    lateinit var alwaysOn: AlwaysOn
+
     private val serviceViewModel: ServiceViewModel by viewModels()
-    private val sheet = HubSheet()
-    private var touchedAt by mutableLongStateOf(SystemClock.elapsedRealtime())
+    private val sheet get() = hub.sheet
+
+    /** Changes with every touch, so nothing may be composed again for it. */
+    private var touchedAt = SystemClock.elapsedRealtime()
     private var look by mutableStateOf(HubLook.NORMAL)
     private var isWaking = false
+
+    /** How far somebody has come back to the home screen, from 0 to 1. */
+    private var arrival by mutableFloatStateOf(0f)
+    private var arrivals by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -118,6 +116,7 @@ class HubActivity : ComponentActivity() {
             serviceViewModel.autoStartServiceIfRequired(force = intent.getBooleanExtra(EXTRA_START_SATELLITE, false))
         hub.start()
         apps.start()
+        alwaysOn.start()
         setContent {
             CompositionLocalProvider(LocalHubFonts provides hubFonts, LocalLightMaker provides androidLight) { Content() }
         }
@@ -125,7 +124,32 @@ class HubActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        wake()
+        // it looks the same as what the always-on display has just turned into
+        if (AlwaysOn.leftAt.let { it != null && SystemClock.elapsedRealtime() - it < HANDS_OVER_WITHIN }) arrival = 1f
+        else arrivals++
+        lifecycleScope.launch { hub.showWallpaperEverywhere() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hub.isHomeInFront = true
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // when the screen is turned off, this is still what was in front
+        if (getSystemService(PowerManager::class.java).isInteractive) hub.isHomeInFront = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        arrival = 0f
+    }
+
+    private fun wake() {
         touchedAt = SystemClock.elapsedRealtime()
+        look = HubLook.NORMAL
     }
 
     /** The home button was pressed. */
@@ -136,110 +160,54 @@ class HubActivity : ComponentActivity() {
 
     /** The first touch on a dark screen only wakes it up. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) isWaking = look == HubLook.DARK
-        touchedAt = SystemClock.elapsedRealtime()
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) isWaking = !look.isLit
+        wake()
         return isWaking || super.dispatchTouchEvent(event)
     }
 
-    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun Content() {
-        val state by hub.state.collectAsStateWithLifecycle()
-        val temperature by hub.temperature.collectAsStateWithLifecycle()
+        val news = hub.state.collectAsStateWithLifecycle()
         val view by hub.assistant.collectAsStateWithLifecycle()
-        val island by hub.island.collectAsStateWithLifecycle()
-        val hasIsland by hub.showsIsland.collectAsStateWithLifecycle()
-        val installed by apps.all.collectAsStateWithLifecycle()
         val options by settings.getFlow().collectAsStateWithLifecycle(null)
         val now by rememberTime()
-        val battery by remember { batteries() }.collectAsState(null)
-        val wallpaper = rememberWallpaper()
-        val cover = rememberCover(hub, state.media)
-        val shownApps = rememberApps(state, installed, options?.apps)
+        val battery = remember { batteries() }.collectAsState(null)
+        val isBusy by remember { derivedStateOf { news.value.isBusy } }
+        val canStayOn by remember { derivedStateOf { battery.value?.canStayOn ?: true } }
+        val timer by remember { hub.island.map { it.timer?.isRinging == true }.distinctUntilChanged() }.collectAsState(false)
 
         LaunchedEffect(view.phase) {
             // a film or the night stays dark, there only the assistant shines
-            if (view.phase != AssistantPhase.HIDDEN && look != HubLook.DARK) touchedAt = SystemClock.elapsedRealtime()
+            if (view.phase != AssistantPhase.HIDDEN && look.isLit) wake()
         }
-        val isRinging = island.timer?.isRinging == true
-        LaunchedEffect(isRinging) { if (isRinging) touchedAt = SystemClock.elapsedRealtime() }
-        LaunchedEffect(touchedAt, now, state.isBusy, options?.isDarkAtNight) {
+        LaunchedEffect(timer) { if (timer) wake() }
+        LaunchedEffect(now.hour, isBusy, options?.isDarkAtNight) {
             while (true) {
                 val idle = (SystemClock.elapsedRealtime() - touchedAt).milliseconds
-                look = lookAfter(idle, now.hour, state.isBusy, options?.isDarkAtNight ?: true)
+                look = lookAfter(idle, now.hour, isBusy, options?.isDarkAtNight ?: false)
                 delay(if (idle < DARK_AFTER) DARK_AFTER - idle else 10.seconds)
             }
         }
-        val isFaint = look == HubLook.DARK && view.phase == AssistantPhase.HIDDEN
-        val staysOn = options?.staysOn ?: true && battery?.canStayOn ?: true
-        LaunchedEffect(isFaint, staysOn) { setScreen(isFaint, staysOn) }
+        val brightness = rememberBrightness(if (view.phase == AssistantPhase.HIDDEN) look else HubLook.NORMAL)
+        val staysOn = options?.staysOn ?: true && canStayOn
+        LaunchedEffect(brightness, staysOn) { setScreen(brightness, staysOn) }
+        LaunchedEffect(arrivals) {
+            if (arrivals > 0 && arrival < 1f) animate(arrival, 1f, animationSpec = swing(0.5f, 0.86f, 0.001f)) { value, _ -> arrival = value }
+        }
+        val hasIsland by hub.showsIsland.collectAsStateWithLifecycle()
         LaunchedEffect(look, hasIsland) { showBars(look == HubLook.NORMAL, hasIsland) }
         LifecycleResumeEffect(look) {
             hub.show(this@HubActivity, look)
             onPauseOrDispose { hub.show(this@HubActivity, null) }
         }
+        BackHandler(enabled = hub.sheet.isAnyOpen || isHomeApp()) { hub.sheet.back() }
 
-        BackHandler(enabled = sheet.isAnyOpen || isHomeApp()) { sheet.back() }
-
-        val insets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).asPaddingValues()
-        val camera = rememberCamera()
-        AssistantDrop(view, { hub.level }, camera = camera, rest = if (hasIsland) ISLAND_AT_REST else null, colors = { hub.glow }) {
-            HubScreen(
-                state = state.withPhone(battery, this),
-                time = now.toHubTime(temperature),
-                wallpaper = wallpaper,
-                cover = cover,
-                apps = shownApps.onHome,
-                allApps = shownApps.all,
-                options = rememberOptions(options ?: HubSettings()),
-                host = host.also { it.onHome = shownApps.onHome.map { app -> app.key } },
-                look = look,
-                insets = insets,
-                shift = placeAt(now.hour * 60 + now.minute),
-                turnsPages = options?.turnsPages ?: true,
-                hasIsland = hasIsland,
-                sheet = sheet
-            )
-            if (hasIsland && (look != HubLook.DARK || island.timer != null)) HubIsland(
-                island, rememberCover(hub, island.media), camera = camera, actions = host, isFaint = look == HubLook.DARK,
-                isCovered = view.phase != AssistantPhase.HIDDEN
-            )
-        }
+        HubView(
+            hub, apps, options, news, battery, now, look, host, rememberOptions(options ?: HubSettings()), arrival = { arrival }
+        )
     }
 
-    private val host by lazy { Host() }
-
-    private inner class Host : HubHost, HubActions by hub {
-        var onHome = emptyList<String>()
-
-        override fun open(url: String) {
-            val uri = url.toUri()
-            if (uri.scheme != "http" && uri.scheme != "https") return
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                .onFailure { Timber.w(it, "Can't open the page") }
-        }
-
-        override fun launch(app: HubApp) =
-            if (app.key.startsWith(LINK)) open(app.key.removePrefix(LINK)) else apps.launch(app)
-
-        override fun about(app: HubApp) {
-            if (!app.key.startsWith(LINK)) apps.about(app)
-        }
-
-        override fun place(app: HubApp, isOnHome: Boolean) {
-            val new = if (isOnHome) onHome + app.key else onHome - app.key
-            change { copy(apps = new) }
-        }
-
-        /** There is no official way, but launchers have always done it like this. */
-        @SuppressLint("PrivateApi", "WrongConstant")
-        override fun notifications() {
-            runCatching {
-                Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel")
-                    .invoke(getSystemService("statusbar"))
-            }.onFailure { Timber.w(it, "Can't open the notifications") }
-        }
-    }
+    private val host by lazy { AppHost(this, hub, apps, settings) }
 
     private fun change(how: HubSettings.() -> HubSettings) {
         lifecycleScope.launch { settings.update { it.how() } }
@@ -269,7 +237,7 @@ class HubActivity : ComponentActivity() {
                     sheet.isMenuOpen = false
                     phone.openPermission()
                 },
-                HubOption("Night clock", "Only a faint clock from 23:00 to 7:00", now.isDarkAtNight) {
+                HubOption("Night clock", "Only a faint clock instead of the lines from 23:00 to 7:00", now.isDarkAtNight) {
                     change { copy(isDarkAtNight = !isDarkAtNight) }
                 },
                 HubOption("Turn the pages", "Shows all widgets one after the other", now.turnsPages) {
@@ -288,34 +256,11 @@ class HubActivity : ComponentActivity() {
         }
     }
 
-    @Composable
-    private fun rememberWallpaper(): HubWallpaper? {
-        val picture by hub.wallpaper.collectAsStateWithLifecycle()
-        return produceState<HubWallpaper?>(null, picture) {
-            val (width, height) = screenSize()
-            value = withContext(Dispatchers.Default) {
-                val bitmap = picture?.let { decodeToFill(it.data, width, height) }
-                picture?.let { if (bitmap != null) setSystemWallpaper(it.name, bitmap) }
-                (bitmap ?: eveningSky(width, height)).toWallpaper()
-            }
-        }.value
-    }
-
-    /** Android shows it for a moment when an app opens or closes, so it should be the same. */
-    private suspend fun setSystemWallpaper(name: String, bitmap: Bitmap) {
-        if (!isHomeApp() || settings.systemWallpaper.get() == name) return
-        runCatching {
-            WallpaperManager.getInstance(this).setBitmap(bitmap, null, true, WallpaperManager.FLAG_SYSTEM)
-            settings.systemWallpaper.set(name)
-        }.onFailure { Timber.w(it, "Can't change the wallpaper") }
-    }
-
-    private fun setScreen(isFaint: Boolean, staysOn: Boolean) {
+    private fun setScreen(brightness: Float, staysOn: Boolean) {
         if (staysOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.attributes = window.attributes.apply {
-            screenBrightness = if (isFaint) FAINT else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        }
+        if (window.attributes.screenBrightness != brightness)
+            window.attributes = window.attributes.apply { screenBrightness = brightness }
     }
 
     /** The status bar takes all touches where the island is, so there is only one of them. */

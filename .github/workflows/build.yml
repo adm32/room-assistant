@@ -61,12 +61,21 @@ jobs:
               -Pandroid.injected.signing.key.alias=room-assistant \
               -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
             mkdir -p "$folder" && mv app/build/outputs/apk/release/*.apk "$folder"
+            # the first one is for Android 12 and newer
+            local apk=$(basename "$folder"/*.apk)
+            mv app/build/outputs/apk/release/baselineProfiles/0/*.dm "$folder/${apk%.apk}.dm"
           }
           CODE=$(git rev-list --count HEAD)
           build out/app -PversionCode="$CODE" -PversionName="$VERSION"
           python3 scripts/update-file.py out/app "$CODE" "$VERSION" # Phones look for this in releases
           # Only for the device test: an old version that gets its updates from the test
           build out/old-app -PversionCode=1 -PversionName=0.0.1 -PupdateServer=http://10.0.2.2:8000
+          python3 scripts/update-file.py out/old-app 1 0.0.1
+      # Error reports of the app have line numbers that only make sense with this
+      - uses: actions/upload-artifact@v5
+        with:
+          name: mapping
+          path: app/build/outputs/mapping/release/mapping.txt
       - uses: actions/upload-artifact@v5
         with:
           name: app
@@ -160,6 +169,6 @@ jobs:
           name: app
       - run: |
           if [[ "$GITHUB_REF_NAME" == v0.* ]]; then PRERELEASE=true; else PRERELEASE=false; fi
-          gh release create "$GITHUB_REF_NAME" *.apk update.json --repo "$GITHUB_REPOSITORY" --generate-notes --prerelease=$PRERELEASE
+          gh release create "$GITHUB_REF_NAME" *.apk *.dm update.json --repo "$GITHUB_REPOSITORY" --generate-notes --prerelease=$PRERELEASE
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,14 +1,15 @@
 package com.example.ava.hub.ui
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,13 +33,33 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toIntSize
 
-/** What is behind the glass that moves, null if the device can't bend it. */
-internal val LocalBackdrop = staticCompositionLocalOf<GraphicsLayer?> { null }
+/** What is behind the glass that moves. It is only kept while there is such glass. */
+@Stable
+internal class Backdrop(val layer: GraphicsLayer) {
+    var users by mutableIntStateOf(0)
+}
+
+internal val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 /** Keeps the drawing for the glass above it. The graphics chip has it anyway, so this costs nothing. */
-internal fun Modifier.asBackdrop(layer: GraphicsLayer) = drawWithContent {
-    layer.record { this@drawWithContent.drawContent() }
-    drawLayer(layer)
+internal fun Modifier.asBackdrop(behind: Backdrop) = drawWithContent {
+    if (behind.users == 0) return@drawWithContent drawContent()
+    behind.layer.record { this@drawWithContent.drawContent() }
+    drawLayer(behind.layer)
+}
+
+/** What is behind this glass, null if the device can't bend it. */
+@Composable
+private fun useBackdrop(): GraphicsLayer? {
+    val behind = LocalBackdrop.current
+    val maker = LocalLightMaker.current
+    val isAble = remember(maker) { maker(LIQUID_GLASS) != null }
+    if (behind == null || !isAble) return null
+    DisposableEffect(behind) {
+        behind.users++
+        onDispose { behind.users-- }
+    }
+    return behind.layer
 }
 
 /**
@@ -50,7 +71,7 @@ internal fun Modifier.asBackdrop(layer: GraphicsLayer) = drawWithContent {
 internal fun LiquidGlass(
     corner: Dp, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit
 ) {
-    val behind = LocalBackdrop.current
+    val behind = useBackdrop()
     val maker = LocalLightMaker.current
     val program = remember(maker) { maker(LIQUID_GLASS) }
     if (behind == null || program == null) {
@@ -91,29 +112,19 @@ internal fun LiquidGlass(
     )
 }
 
-/** A whole screen of frosted glass in this colour, or only [plain] if the device can't do that. */
+/** A whole screen of frosted glass in this colour, or only [plain] if the device can't do that. It comes with [strength]. */
 @Composable
-internal fun Modifier.softBackdrop(color: Color, plain: Color): Modifier {
-    val behind = LocalBackdrop.current
-    val maker = LocalLightMaker.current
-    val isAble = remember(maker) { maker(LIQUID_GLASS) != null }
-    if (behind == null || !isAble) return background(plain)
+internal fun Modifier.softBackdrop(color: Color, plain: Color, strength: () -> Float): Modifier {
+    val behind = useBackdrop() ?: return drawBehind { drawRect(plain, alpha = strength()) }
     val glass = rememberGraphicsLayer()
     return drawBehind {
-        val radius = 30.dp.toPx()
+        val radius = 26.dp.toPx()
         glass.renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+        glass.alpha = strength()
         glass.record(size.toIntSize()) { drawLayer(behind) }
         drawLayer(glass)
-        drawRect(color)
+        drawRect(color, alpha = strength())
     }
-}
-
-/** Springs open from a little below. */
-@Composable
-internal fun rememberRise(): Animatable<Float, *> {
-    val rise = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { rise.animateTo(1f, spring(0.78f, 340f)) }
-    return rise
 }
 
 // Lengths are in dp, except size and finger in pixels. The content is already soft.

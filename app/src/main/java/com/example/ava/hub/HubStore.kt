@@ -1,5 +1,6 @@
 package com.example.ava.hub
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.JsonElement
@@ -33,6 +34,9 @@ class HubStore(private val folder: File) {
     private val _cover = MutableStateFlow<HubPicture?>(null)
     val cover = _cover.asStateFlow()
 
+    /** Until then nobody knows whether there is a wallpaper. */
+    val isLoaded = CompletableDeferred<Unit>()
+
     /** Reads what was kept. */
     @Synchronized
     fun load() {
@@ -43,6 +47,7 @@ class HubStore(private val folder: File) {
             }
         }.onFailure { Timber.w(it, "Can't read what the home screen showed") }
         isSaved = true
+        isLoaded.complete(Unit)
     }
 
     @Synchronized

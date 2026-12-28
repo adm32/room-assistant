@@ -1,12 +1,13 @@
 package com.example.ava.hub.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,13 +17,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +34,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -39,19 +44,21 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ava.hub.HubState
 import com.example.ava.hub.HubThing
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
@@ -68,32 +75,37 @@ internal fun Words(
     maxLines = lines, overflow = TextOverflow.Ellipsis
 )
 
-/** A sheet of liquid glass from the bottom, closed by a tap beside it or by pulling it down. */
+/** A sheet of liquid glass from the bottom. It follows the finger, and a tap beside it closes it too. */
 @Composable
-internal fun Sheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun Sheet(isOpen: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val close by rememberUpdatedState(onClose)
-    val rise = rememberRise()
-    var pulled by remember { mutableFloatStateOf(0f) }
+    val rise = rememberPull()
+    LaunchedEffect(isOpen) { rise.go(isOpen) }
+    val isSeen by remember { derivedStateOf { rise.at > 0f } }
+    if (!isOpen && !isSeen) return
+    val height = remember { FloatArray(1) { 1f } }
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.26f))
+            .drawBehind { drawRect(Color.Black, alpha = 0.3f * rise.at.coerceAtMost(1f)) }
             .pointerInput(Unit) { detectTapGestures { close() } }
     ) {
         LiquidGlass(
             corner = 40.dp,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .offset { IntOffset(0, ((1 - rise.value) * 90.dp.toPx() + pulled).toInt()) }
+                .layout { measurable, constraints ->
+                    val it = measurable.measure(constraints)
+                    height[0] = it.height.toFloat()
+                    layout(it.width, it.height) { it.place(0, ((1 - rise.at) * it.height).roundToInt()) }
+                }
+                .draggable(
+                    rememberDraggableState { by -> rise.by(-by / height[0]) }, Orientation.Vertical,
+                    onDragStopped = { speed -> if (!rise.letGo(-speed / height[0])) close() }
+                )
+                .pointerInput(Unit) { detectTapGestures { } }
                 .padding(10.dp)
                 .fillMaxWidth()
-                .pointerInput(Unit) { detectTapGestures { } }
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures(
-                        onDragEnd = { if (pulled > 60.dp.toPx()) close() else pulled = 0f },
-                        onDragCancel = { pulled = 0f }
-                    ) { _, by -> pulled = (pulled + by).coerceAtLeast(0f) }
-                }
         ) {
             Column(
                 Modifier.fillMaxWidth().padding(24.dp),
@@ -111,9 +123,22 @@ private val scenes = listOf(
     Scene("Gaming", 0x8C00FF, 80), Scene("Night", 0xFF2A00, 5)
 )
 
-/** The colour and brightness of a light. */
+/** The colour and brightness of a light, null if none is [open]. */
 @Composable
-fun LightSheet(thing: HubThing, actions: HubActions, onClose: () -> Unit) = Sheet(onClose) {
+internal fun LightSheet(state: State<HubState>, open: HubThing?, actions: HubActions, onClose: () -> Unit) {
+    val last = remember { mutableStateOf(open) }
+    if (open != null) last.value = open
+    Sheet(open != null, onClose) {
+        val shown = last.value ?: return@Sheet
+        key(shown.id) {
+            val thing by remember { derivedStateOf { state.value.things.find { it.id == shown.id } ?: shown } }
+            Light(thing, actions)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.Light(thing: HubThing, actions: HubActions) {
     // what the finger chose counts until the sheet closes, the lamp answers later
     var color by remember { mutableStateOf(thing.color) }
     var bright by remember { mutableFloatStateOf((thing.brightness ?: 100) / 100f) }

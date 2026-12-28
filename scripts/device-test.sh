@@ -146,7 +146,7 @@ case $SCENARIO in
     ;;
   update)
     # A new version of the app and a new version of the wake word, both at once
-    mkdir -p server && cp "$APK" update.json server/
+    mkdir -p server && cp "$APK" "${APK%.apk}.dm" update.json server/
     python3 - <<'PYTHON'
 import json
 wake_word = json.load(open("app/src/main/assets/wakeWords/gemini.json"))
@@ -160,6 +160,21 @@ PYTHON
     adb shell appops set "$APP" REQUEST_INSTALL_PACKAGES allow
     sleep 5
     check after-allowing --outdated # Android stops some apps when this is allowed
+    cp old-app/* server/ # so there is nothing newer
+    adb shell am force-stop "$APP"
+    adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
+    echo "== It installs itself again so that Android translates it"
+    is_translated() { adb shell dumpsys package dexopt | grep -A3 "\[$APP\]" | grep -q 'status=speed-profile'; }
+    for _ in $(seq 45); do
+      if is_translated; then break; fi
+      sleep 2
+    done
+    adb shell dumpsys package dexopt | grep -A3 "\[$APP\]" | tee "$OUT/translated-itself.txt"
+    is_translated
+    sleep 5
+    check after-translating --outdated
+    echo "== A newer version"
+    cp "$APK" "${APK%.apk}.dm" update.json server/
     adb shell am force-stop "$APP"
     adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
     for _ in $(seq 45); do
@@ -168,6 +183,8 @@ PYTHON
     done
     adb shell dumpsys package "$APP" | grep -E 'versionCode|versionName'
     if adb shell dumpsys package "$APP" | grep -q 'versionCode=1 '; then echo "Not updated" && exit 1; fi
+    adb shell dumpsys package dexopt | grep -A3 "\[$APP\]" | tee "$OUT/translated-update.txt"
+    is_translated
     check after-update
     adb shell cat "/data/data/$APP/files/wakeWords/gemini.json" | tee "$OUT/wake-word.json" && echo
     grep -qE '"version": ?99' "$OUT/wake-word.json"

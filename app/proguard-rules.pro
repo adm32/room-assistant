@@ -1,21 +1,18 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# The app is open source, so names stay readable. That also keeps reflection and error reports simple.
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Protobuf finds the fields of its messages by their names
+-keep class * extends com.google.protobuf.GeneratedMessageLite { *; }
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# These are used from native code
+-keep class com.example.microfeatures.** { *; }
+-keep class com.google.ai.edge.litert.** { *; }
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn com.google.ai.edge.litert.**
+-dontwarn org.tensorflow.lite.**
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Tasker's library finds classes and their fields by their names
+-keep class com.joaomgcd.taskerpluginlibrary.** { *; }
+-keep class com.example.ava.tasker.** { *; }
+-dontwarn com.joaomgcd.taskerpluginlibrary.**

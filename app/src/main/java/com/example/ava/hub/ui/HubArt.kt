@@ -235,6 +235,21 @@ private fun DrawScope.sign(name: String, stroke: Color, fill: Color, dots: Color
             lines("M4 3.500 20 20")
         }
 
+        "lock" -> {
+            lines("M8 10.500V8a4 4 0 0 1 8 0v2.500")
+            drawRoundRect(stroke, Offset(5f, 10.5f), Size(14f, 10.5f), CornerRadius(3f))
+        }
+
+        "plus" -> lines("M12 5v14M5 12h14")
+        "minus" -> lines("M5 12h14")
+        "close" -> lines("M5 5 19 19M19 5 5 19")
+        "open" -> lines("M8.500 4.500 16 12l-7.500 7.500")
+        "arrow" -> lines("M7.500 16.500 16.500 7.500M9 7.500h7.500V15")
+        "info" -> {
+            drawCircle(stroke, 8.5f, Offset(12f, 12f), style = pen)
+            lines("M12 11.500v4.500M12 8h.01")
+        }
+
         "power" -> lines("M12 3v8M7 6a8 8 0 1 0 10 0")
         "sun" -> {
             drawCircle(stroke, 4f, Offset(12f, 12f))

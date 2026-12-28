@@ -1,6 +1,7 @@
 package com.example.ava.hub
 
 import com.example.ava.hub.ui.HubLook
+import com.example.ava.hub.ui.matching
 import org.junit.Test
 import java.time.LocalDateTime
 import kotlin.test.assertEquals
@@ -34,7 +35,16 @@ class HubScreenRulesTest {
         assertEquals(HubLook.DARK, lookAfter(31.seconds, 6, isBusy = false, isDarkAtNight = true))
         assertEquals(HubLook.NORMAL, lookAfter(31.seconds, 7, isBusy = false, isDarkAtNight = true))
         assertEquals(HubLook.DARK, lookAfter(31.seconds, 15, isBusy = true, isDarkAtNight = false))
-        assertEquals(HubLook.DIM, lookAfter(11.minutes, 23, isBusy = false, isDarkAtNight = false))
+        assertEquals(HubLook.OUTLINE, lookAfter(31.seconds, 23, isBusy = false, isDarkAtNight = false))
+        assertEquals(HubLook.DARK, lookAfter(31.seconds, 23, isBusy = true, isDarkAtNight = false))
+        assertEquals(HubLook.DIM, lookAfter(11.minutes, 22, isBusy = false, isDarkAtNight = false))
+    }
+
+    @Test
+    fun should_find_the_best_apps_first() {
+        val apps = listOf("Tomaps", "Google Maps", "Clock", "Maps")
+        assertEquals(listOf("Maps", "Google Maps", "Tomaps"), apps.matching(" maps") { it })
+        assertEquals(apps, apps.matching("  ") { it })
     }
 
     @Test

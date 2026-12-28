@@ -1,17 +1,14 @@
 package com.example.ava.hub.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,70 +21,71 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.ava.hub.AssistantView
 import com.example.ava.hub.HubState
 import com.example.ava.hub.HubThing
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
-
-@Immutable
-class HubApp(
-    val key: String, val label: String, val icon: ImageBitmap,
-    /** Its icon in a single colour, if it has one. */
-    val sign: ImageBitmap? = null
-)
+import kotlin.time.TimeSource
 
 /** The wallpaper as large as the screen, and its numbers for the glass. */
-class HubWallpaper(val image: ImageBitmap, val pixels: Pixels, val toImage: (Pixels) -> ImageBitmap)
+class HubWallpaper(val image: ImageBitmap, val pixels: Pixels, val toImage: (Pixels) -> ImageBitmap) {
+    /** Only its colours, for behind the list of all apps. */
+    val soft by lazy { toImage(makeSoft(pixels)) }
+}
 
 data class HubTime(
     val time: String,
@@ -97,26 +95,66 @@ data class HubTime(
 )
 
 /** NORMAL, a little darker while nobody is near, the thin lines of the always-on display, or only a faint clock. */
-enum class HubLook { NORMAL, DIM, OUTLINE, DARK }
+enum class HubLook {
+    NORMAL, DIM, OUTLINE, DARK;
+
+    /** Whether the wallpaper shines. */
+    val isLit get() = this == NORMAL || this == DIM
+}
 
 /** A line in the menu of the home screen. [isOn] is null for something that opens. */
 class HubOption(val title: String, val note: String, val isOn: Boolean?, val onClick: () -> Unit)
 
+/** Something that an app offers when it is held, for example a chat or a new page. */
+class HubShortcut(val label: String, val onClick: () -> Unit)
+
 interface HubHost : HubActions {
-    fun launch(app: HubApp) {}
+    /** [from] is where its icon is on the screen, in pixels. */
+    fun launch(app: HubApp, from: Rect) {}
     fun about(app: HubApp) {}
     fun place(app: HubApp, isOnHome: Boolean) {}
+    fun shortcuts(app: HubApp): List<HubShortcut> = emptyList()
     fun notifications() {}
+}
+
+/** The page of the widgets, which stays the same when the home screen becomes the always-on display. */
+class HubMemory {
+    internal var page = -1
+}
+
+/** While the phone is locked: an upward swipe asks Android to open it. */
+@Stable
+class HubLock(private val onOpen: () -> Unit) {
+    internal var isOpening by mutableStateOf(false)
+        private set
+
+    fun open() {
+        isOpening = true
+        onOpen()
+    }
+
+    /** It stayed locked. */
+    fun stay() {
+        isOpening = false
+    }
 }
 
 private val PAGE_STAYS = 14.seconds
 private val STILL_AFTER = 30.seconds
 
-private val labelShadow = Shadow(Color(0xD9101420), Offset(0f, 1.5f), 9f)
+/** The wallpaper is a little larger than the screen, so that no edge shows when it moves. In pixels. */
+private const val WALL_EDGE = 9
 
+internal val labelShadow = TextStyle(shadow = Shadow(Color(0xD9101420), Offset(0f, 1.5f), 9f))
+
+/**
+ * The home screen. With another [look] it turns into thin lines on black and back, in the same places.
+ * [arrival] goes from 0 to 1 when somebody comes back to it. [startsDark] lets it appear out of a dark
+ * screen, and with a [lock] it can be looked at but not left.
+ */
 @Composable
 fun HubScreen(
-    state: HubState,
+    state: State<HubState>,
     time: HubTime,
     wallpaper: HubWallpaper?,
     cover: ImageBitmap?,
@@ -127,191 +165,281 @@ fun HubScreen(
     look: HubLook = HubLook.NORMAL,
     insets: PaddingValues = PaddingValues(),
     shift: Offset = Offset.Zero,
-    firstPage: Int = 0,
+    memory: HubMemory = remember { HubMemory() },
     turnsPages: Boolean = true,
     hasIsland: Boolean = false,
-    sheet: HubSheet = remember { HubSheet() }
+    sheet: HubSheet = remember { HubSheet() },
+    arrival: () -> Float = { 1f },
+    startsDark: Boolean = false,
+    lock: HubLock? = null
 ) = BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-    val places = HubPlaces(maxWidth, maxHeight, insets, apps.size, hasIsland)
-    val point = places.point
-    val left = places.left
-    val areaWidth = places.areaWidth
-    val areaHeight = places.areaHeight
-    val firstTop = places.firstTop
-    val rows = places.rows
-    val dockCount = places.dockCount
+    val places = remember(maxWidth, maxHeight, insets, apps.size, hasIsland) { HubPlaces(maxWidth, maxHeight, insets, apps.size, hasIsland) }
     val density = LocalDensity.current
-
-    var touched by remember { mutableStateOf(0) }
+    val haptics = LocalHapticFeedback.current
     val current by rememberUpdatedState(host)
+    val locked by rememberUpdatedState(lock)
+    // how far a finger goes to open the apps, or the lock
+    val way = with(density) { maxHeight.toPx() } * 0.4f
+    val drawer = rememberPull()
+    val exit = rememberPull()
+    LaunchedEffect(sheet.areAppsOpen) { drawer.go(sheet.areAppsOpen) }
+    LaunchedEffect(lock?.isOpening) { exit.go(lock?.isOpening == true) }
 
-    // the screen behind the sheets, only needed while one is open
-    val backdrop = rememberGraphicsLayer()
-    CompositionLocalProvider(LocalPoint provides point, LocalBackdrop provides backdrop) {
+    val lit = rememberStrength(look.isLit, startsDark, swing(0.6f, threshold = 0.002f), tween(700))
+    val lines = rememberStrength(look == HubLook.OUTLINE, startsDark, tween(900, 150), tween(260))
+    val dark = rememberStrength(look == HubLook.DARK, startsDark, tween(900, 150), tween(260))
+
+    val widgets by remember { derivedStateOf { state.value.widgets.chunked(2) } }
+    val pager = rememberPagerState(if (memory.page < 0) widgets.size * 500 else memory.page) { widgets.size.coerceAtLeast(1) * 1000 }
+    val touches = remember { Touches() }
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { memory.page = it } }
+    LaunchedEffect(look.isLit) { if (memory.page >= 0 && memory.page != pager.currentPage) pager.scrollToPage(memory.page) }
+    // the lines get a new page each minute, together with the time
+    LaunchedEffect(time) { if (!look.isLit && turnsPages && widgets.size > 1) pager.scrollToPage(pager.currentPage + 1) }
+    LaunchedEffect(look.isLit && turnsPages && widgets.size > 1) {
+        while (look.isLit && turnsPages && widgets.size > 1) {
+            delay(PAGE_STAYS)
+            val still = touches.last.elapsedNow()
+            if (still < STILL_AFTER || sheet.isAnyOpen) continue
+            try {
+                pager.animateScrollToPage(pager.currentPage + 1, animationSpec = swing(1.1f))
+            } catch (_: CancellationException) {
+                // a finger took over
+                currentCoroutineContext().ensureActive()
+            }
+        }
+    }
+
+    // the screen behind the sheets
+    val layer = rememberGraphicsLayer()
+    val backdrop = remember(layer) { Backdrop(layer) }
+    CompositionLocalProvider(LocalPoint provides places.point, LocalBackdrop provides backdrop) {
         Box(
             Modifier
                 .fillMaxSize()
-                .then(if (sheet.isAnyOpen) Modifier.asBackdrop(backdrop) else Modifier)
-                .graphicsLayer {
-                    translationX = shift.x
-                    translationY = shift.y
-                    // a little larger, so that no edge shows when it moves
-                    scaleX = 1.012f
-                    scaleY = 1.012f
-                }
+                .asBackdrop(backdrop)
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
                             awaitPointerEvent(PointerEventPass.Initial)
-                            touched++
+                            touches.last = TimeSource.Monotonic.markNow()
                         }
                     }
                 }
-                .pointerInput(Unit) { detectTapGestures(onLongPress = { sheet.isMenuOpen = true }) }
                 .pointerInput(Unit) {
-                    var way = 0f
-                    detectVerticalDragGestures(onDragStart = { way = 0f }) { _, by ->
-                        val before = way
-                        way += by
-                        if (way < -70.dp.toPx()) sheet.areAppsOpen = true
-                        if (before < 70.dp.toPx() && way >= 70.dp.toPx()) current.notifications()
-                    }
+                    detectTapGestures(onLongPress = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        sheet.isMenuOpen = locked == null
+                    })
                 }
+                .draggable(
+                    rememberDraggableState { by ->
+                        touches.down += by
+                        val pull = if (locked != null) exit else drawer
+                        if (by < 0 || pull.at > 0) pull.by(-by / way)
+                        else if (!touches.isUsed && touches.down > with(density) { 48.dp.toPx() }) {
+                            touches.isUsed = true
+                            current.notifications()
+                        }
+                    }, Orientation.Vertical,
+                    onDragStarted = { touches.start() },
+                    onDragStopped = { speed ->
+                        val lock = locked
+                        if (lock == null) sheet.areAppsOpen = drawer.letGo(-speed / way)
+                        else if (exit.letGo(-speed / way)) lock.open()
+                    }
+                )
         ) {
-            if (wallpaper != null) Canvas(Modifier.fillMaxSize()) {
-                drawImage(wallpaper.image, dstSize = IntSize(size.width.toInt(), size.height.toInt()))
-                // the clock and the status bar have to be readable on a pale sky too
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to Color(0x8A202632), 0.55f to Color(0x4D202632), 1f to Color.Transparent,
-                        endY = (firstTop + areaHeight * 0.3f).toPx()
-                    )
+            Box(Modifier.fillMaxSize().graphicsLayer { translationX = shift.x; translationY = shift.y }) {
+                if (wallpaper != null) Wall(wallpaper, places, { lit.value }, { maxOf(drawer.at, exit.at) })
+                Home(
+                    state, time, wallpaper, cover, apps, places, pager, widgets, sheet, current, lock != null,
+                    Modifier.graphicsLayer {
+                        // it steps back for the apps, goes up when the phone opens, and comes closer when somebody comes back
+                        val open = drawer.at
+                        val here = arrival()
+                        val size = mix(1f, 0.92f, open) * mix(0.93f, 1f, here)
+                        scaleX = size
+                        scaleY = size
+                        translationY = -exit.at * way * 0.8f
+                        alpha = smooth(0.12f, 0.9f, lit.value) * (1 - smooth(0f, 0.62f, open)) *
+                                (1 - smooth(0.1f, 0.9f, exit.at)) * smooth(0f, 0.7f, here)
+                        // one finished picture while it moves
+                        compositingStrategy = if (alpha < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                    }
+                )
+                if (lines.isSeen) Lines(
+                    state, time, apps, cover, places, widgets.getOrNull(pager.currentPage.mod(widgets.size.coerceAtLeast(1))).orEmpty(),
+                    Modifier.graphicsLayer { alpha = lines.value }
                 )
             }
-            Clock(time, Modifier.offset(y = places.top).fillMaxWidth().height(places.headerHeight))
-
-            val radius = with(density) { (point * WIDGET_RADIUS).toPx() }
-            for (y in listOf(firstTop, places.secondTop)) Box(Modifier.offset(left, y)) {
-                Glass(rememberGlass(wallpaper, left, y, areaWidth, areaHeight, radius, point), areaWidth, areaHeight, radius) {}
-            }
-            val pages = state.widgets.chunked(2)
-            if (pages.isNotEmpty()) {
-                val pager = rememberPagerState(pages.size * 500 + firstPage) { pages.size * 1000 }
-                val calm = turnsPages && look != HubLook.DARK && !sheet.isAnyOpen
-                LaunchedEffect(touched, calm, pages.size) {
-                    if (!calm || pages.size < 2) return@LaunchedEffect
-                    delay(STILL_AFTER)
-                    while (true) {
-                        pager.animateScrollToPage(pager.currentPage + 1, animationSpec = tween(900))
-                        delay(PAGE_STAYS)
-                    }
-                }
-                HorizontalPager(
-                    pager, Modifier.offset(y = firstTop).fillMaxWidth().height(areaHeight * 2 + places.gap),
-                    beyondViewportPageCount = 1
-                ) { page ->
-                    Box(
-                        Modifier.fillMaxSize().graphicsLayer {
-                            val away = abs(pager.currentPage - page + pager.currentPageOffsetFraction)
-                            alpha = (1 - away * 1.7f).coerceIn(0f, 1f)
-                        }
-                    ) {
-                        pages[page % pages.size].forEachIndexed { i, kind ->
-                            Box(Modifier.offset(left, (areaHeight + places.gap) * i).size(areaWidth, areaHeight)) {
-                                HubWidget(kind, state, time.letters, cover, host) { sheet.light = it }
-                            }
-                        }
-                    }
-                }
-                Dots(pages.size, pager.currentPage % pages.size, Modifier.offset(y = places.dotsTop).fillMaxWidth())
-            }
-
-            val grid = apps.dropLast(dockCount).chunked(rows * 4)
-            val appPager = rememberPagerState { grid.size }
-            HorizontalPager(
-                appPager, Modifier.offset(y = places.appsTop).fillMaxWidth().height((places.cellHeight + places.spare) * rows)
-            ) { page ->
-                Column(Modifier.fillMaxSize().padding(horizontal = left - point * 4)) {
-                    for (row in grid[page].chunked(4)) {
-                        Row(Modifier.fillMaxWidth().height(places.cellHeight + places.spare)) {
-                            for (app in row) AppCell(app, 60f, Modifier.weight(1f), true, { sheet.app = it }) { current.launch(it) }
-                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                }
-            }
-            if (dockCount > 0) {
-                val dockRadius = with(density) { (point * 31).toPx() }
-                Box(Modifier.offset(left, places.dockTop)) {
-                    Glass(rememberGlass(wallpaper, left, places.dockTop, areaWidth, places.dockHeight, dockRadius, point), areaWidth, places.dockHeight, dockRadius) {
-                        Row(
-                            Modifier.fillMaxSize().padding(horizontal = point * 6),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            for (app in apps.takeLast(dockCount))
-                                AppCell(app, 57f, Modifier.weight(1f), false, { sheet.app = it }) { current.launch(it) }
-                        }
-                    }
-                }
-            }
-            val dim by animateFloatAsState(if (look == HubLook.DIM) 0.28f else 0f, tween(1500))
-            if (dim > 0) Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black.copy(alpha = dim)) }
+            AllApps(
+                allApps, insets, drawer, way, sheet.areAppsOpen, { app, at -> sheet.hold(app, at) }, { sheet.areAppsOpen = false }
+            ) { app, at -> host.launch(app, at) }
+            val dim = rememberStrength(look == HubLook.DIM, false, tween(1500), tween(300))
+            if (dim.isSeen) Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black.copy(alpha = dim.value * 0.28f)) }
         }
 
-        AnimatedVisibility(
-            sheet.areAppsOpen, enter = fadeIn(tween(200)) + slideInVertically { it / 8 },
-            exit = fadeOut(tween(180)) + slideOutVertically { it / 8 }
+        LightSheet(state, sheet.light, host) { sheet.light = null }
+        AppMenu(sheet.app, sheet.appAt, apps, host, insets) { sheet.app = null }
+        Sheet(sheet.isMenuOpen, { sheet.isMenuOpen = false }) {
+            for (option in options) MenuLine(option.title, option.note, option.isOn) {
+                if (option.isOn == null) sheet.isMenuOpen = false
+                option.onClick()
+            }
+        }
+        if (dark.isSeen) DarkClock(time, shift, Modifier.graphicsLayer { alpha = dark.value })
+        if (lock != null) LockHint(insets) { lit.value * (1 - smooth(0f, 0.3f, exit.at)) }
+    }
+}
+
+/** What fingers did, which changes far too often to compose anything for it. */
+private class Touches {
+    var last = TimeSource.Monotonic.markNow()
+    var down = 0f
+    var isUsed = false
+
+    fun start() {
+        down = 0f
+        isUsed = false
+    }
+}
+
+/** How visible something is, read while it is drawn. */
+@Stable
+internal class Strength(private val moving: Animatable<Float, *>, isShown: State<Boolean>) {
+    val value get() = moving.value
+    val isSeen by derivedStateOf { isShown.value || moving.value > 0f }
+}
+
+@Composable
+internal fun rememberStrength(
+    isShown: Boolean, startsAtZero: Boolean, comes: AnimationSpec<Float>, goes: AnimationSpec<Float>
+): Strength {
+    val moving = remember { Animatable(if (isShown && !startsAtZero) 1f else 0f) }
+    val wanted = rememberUpdatedState(isShown)
+    LaunchedEffect(isShown) { moving.animateTo(if (isShown) 1f else 0f, if (isShown) comes else goes) }
+    return remember { Strength(moving, wanted) }
+}
+
+/** The wallpaper. It gets light with [lit], and with [open] it comes closer and only its colours stay. */
+@Composable
+private fun Wall(wallpaper: HubWallpaper, places: HubPlaces, lit: () -> Float, open: () -> Float) {
+    val soft = produceState<ImageBitmap?>(null, wallpaper) {
+        value = withContext(Dispatchers.Default) { wallpaper.soft.also { it.prepareToDraw() } }
+    }.value
+    Canvas(Modifier.fillMaxSize()) {
+        val light = lit()
+        if (light <= 0f) return@Canvas
+        val apps = open().coerceAtMost(1f)
+        val from = IntOffset(-WALL_EDGE, -WALL_EDGE)
+        val whole = IntSize(size.width.roundToInt() + 2 * WALL_EDGE, size.height.roundToInt() + 2 * WALL_EDGE)
+        scale(1 + 0.05f * apps + 0.07f * (1 - light)) {
+            if (apps < 1f || soft == null) drawImage(wallpaper.image, dstOffset = from, dstSize = whole, alpha = light)
+            if (apps > 0f && soft != null)
+                drawImage(soft, dstOffset = from, dstSize = whole, alpha = apps * light, filterQuality = FilterQuality.Medium)
+        }
+        // the clock and the status bar have to be readable on a pale sky too
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color(0x8A202632), 0.55f to Color(0x4D202632), 1f to Color.Transparent,
+                endY = (places.firstTop + places.areaHeight * 0.3f).toPx()
+            ), alpha = light * (1 - apps)
+        )
+        if (apps > 0f) drawRect(Color(0x8A0A0D16), alpha = apps * light)
+    }
+}
+
+/** Everything on the wallpaper: the clock, the widgets, their dots, the apps and the dock. */
+@Composable
+private fun Home(
+    state: State<HubState>, time: HubTime, wallpaper: HubWallpaper?, cover: ImageBitmap?, apps: List<HubApp>, places: HubPlaces,
+    pager: PagerState, widgets: List<List<String>>, sheet: HubSheet, host: HubHost, isLocked: Boolean, modifier: Modifier
+) = Box(modifier.fillMaxSize()) {
+    val point = places.point
+    val density = LocalDensity.current
+    val hold = { app: HubApp, at: Rect -> if (!isLocked) sheet.hold(app, at) }
+    Clock(time, Modifier.offset(y = places.top).fillMaxWidth().height(places.headerHeight).graphicsLayer(), isLocked)
+
+    val radius = with(density) { (point * WIDGET_RADIUS).toPx() }
+    for (y in listOf(places.firstTop, places.secondTop)) Box(Modifier.offset(places.left, y)) {
+        Glass(rememberGlass(wallpaper, places.left, y, places.areaWidth, places.areaHeight, radius, point), places.areaWidth, places.areaHeight, radius) {}
+    }
+    if (widgets.isNotEmpty()) {
+        HorizontalPager(
+            pager, Modifier.offset(places.left, places.firstTop).size(places.areaWidth, places.areaHeight * 2 + places.gap).clipToBounds(),
+            beyondViewportPageCount = 1
+        ) { page ->
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    // it slides only a little inside of the glass and fades meanwhile
+                    val away = pager.currentPage - page + pager.currentPageOffsetFraction
+                    translationX = away * size.width * 0.62f
+                    alpha = 1 - smooth(0f, 0.6f, abs(away))
+                    val closer = mix(1f, 0.94f, abs(away).coerceAtMost(1f))
+                    scaleX = closer
+                    scaleY = closer
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+            ) {
+                widgets[page % widgets.size].forEachIndexed { i, kind ->
+                    Box(Modifier.offset(y = (places.areaHeight + places.gap) * i).size(places.areaWidth, places.areaHeight)) {
+                        HubWidget(kind, state, time.letters, cover, host) { sheet.light = it }
+                    }
+                }
+            }
+        }
+        Dots(widgets.size, pager, Modifier.offset(y = places.dotsTop).fillMaxWidth())
+    }
+
+    val grid = apps.dropLast(places.dockCount).chunked(places.rows * 4)
+    val appPager = rememberPagerState { grid.size }
+    HorizontalPager(
+        appPager, Modifier.offset(y = places.appsTop).fillMaxWidth().height((places.cellHeight + places.spare) * places.rows),
+        beyondViewportPageCount = 1
+    ) { page ->
+        Column(
+            Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .padding(horizontal = places.left - point * 4)
         ) {
-            AllApps(allApps, insets, { sheet.app = it }, { sheet.areAppsOpen = false }) {
-                sheet.close()
-                host.launch(it)
+            for (row in grid.getOrNull(page).orEmpty().chunked(4)) Row(Modifier.fillMaxWidth().height(places.cellHeight + places.spare)) {
+                for (app in row) AppCell(app, 60f, Modifier.weight(1f), labelShadow, hold, host::launch)
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        val light = sheet.light?.let { open -> state.things.find { it.id == open.id } }
-        AnimatedVisibility(light != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
-            val shown = remember { mutableStateOf(light) }.apply { if (light != null) value = light }.value
-            if (shown != null) LightSheet(shown, host) { sheet.light = null }
-        }
-        val app = sheet.app
-        AnimatedVisibility(app != null, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
-            val shown = remember { mutableStateOf(app) }.apply { if (app != null) value = app }.value ?: return@AnimatedVisibility
-            val isOnHome = apps.any { it.key == shown.key }
-            Sheet({ sheet.app = null }) {
-                Icon(shown, point * 64)
-                Spacer(Modifier.height(10.dp))
-                Words(shown.label, 20f)
-                Spacer(Modifier.height(18.dp))
-                MenuLine(if (isOnHome) "Remove from the home screen" else "Put on the home screen") {
-                    sheet.app = null
-                    host.place(shown, !isOnHome)
-                }
-                MenuLine("App info") {
-                    sheet.close()
-                    host.about(shown)
+    }
+    if (places.dockCount > 0) {
+        val dockRadius = with(density) { (point * 31).toPx() }
+        Box(Modifier.offset(places.left, places.dockTop)) {
+            Glass(
+                rememberGlass(wallpaper, places.left, places.dockTop, places.areaWidth, places.dockHeight, dockRadius, point),
+                places.areaWidth, places.dockHeight, dockRadius
+            ) {
+                Row(Modifier.fillMaxSize().padding(horizontal = point * 6), verticalAlignment = Alignment.CenterVertically) {
+                    for (app in apps.takeLast(places.dockCount)) AppCell(app, 57f, Modifier.weight(1f), null, hold, host::launch)
                 }
             }
-        }
-        AnimatedVisibility(sheet.isMenuOpen, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
-            Sheet({ sheet.isMenuOpen = false }) {
-                for (option in options) MenuLine(option.title, option.note, option.isOn) {
-                    if (option.isOn == null) sheet.isMenuOpen = false
-                    option.onClick()
-                }
-            }
-        }
-        AnimatedVisibility(look == HubLook.DARK, enter = fadeIn(tween(1500)), exit = fadeOut(tween(350))) {
-            DarkClock(time, shift)
         }
     }
 }
 
 /** What is open on top of the home screen. */
+@Stable
 class HubSheet {
     var areAppsOpen by mutableStateOf(false)
     var isMenuOpen by mutableStateOf(false)
     var light by mutableStateOf<HubThing?>(null)
+
+    /** The app whose menu is open, and where its icon is. */
     var app by mutableStateOf<HubApp?>(null)
+    var appAt = Rect.Zero
+        private set
     val isAnyOpen get() = areAppsOpen || isMenuOpen || light != null || app != null
+
+    fun hold(app: HubApp, at: Rect) {
+        appAt = at
+        this.app = app
+    }
 
     /** Closes what is on top and returns whether there was something. */
     fun back(): Boolean {
@@ -345,14 +473,14 @@ private fun rememberGlass(
                         wallpaper.pixels, wallpaper.pixels.width / wallpaper.image.width.toFloat(),
                         area, radius, point.toPx()
                     )
-                )
+                ).also { it.prepareToDraw() }
             }
         }
     }.value
 }
 
 @Composable
-internal fun Clock(time: HubTime, modifier: Modifier) {
+internal fun Clock(time: HubTime, modifier: Modifier, isLocked: Boolean = false) {
     val measurer = rememberTextMeasurer()
     val fonts = LocalHubFonts.current
     val point = LocalPoint.current
@@ -360,12 +488,15 @@ internal fun Clock(time: HubTime, modifier: Modifier) {
     Canvas(modifier) {
         val k = point.toPx()
         val date = measurer.measure(
-            time.date, TextStyle(
-                Color.White.copy(alpha = 0.92f), (17 * k).toSp(), FontWeight.Bold,
-                fontFamily = fonts.display, shadow = labelShadow
+            time.date, labelShadow.copy(
+                color = Color.White.copy(alpha = 0.92f), fontSize = (17 * k).toSp(), fontWeight = FontWeight.Bold,
+                fontFamily = fonts.display
             )
         )
-        drawText(date, topLeft = Offset((size.width - date.size.width) / 2, 2 * k))
+        val side = if (isLocked) 19 * k else 0f
+        val left = (size.width - date.size.width - side) / 2
+        if (isLocked) drawArt("lock", Offset(left + 6 * k, 2 * k + date.size.height / 2), 17 * k, Color.White.copy(alpha = 0.92f), line = 2f)
+        drawText(date, topLeft = Offset(left + side, 2 * k))
         val style = TextStyle(
             fontSize = (97 * k).toSp(), fontWeight = FontWeight.Bold, fontFamily = fonts.display,
             letterSpacing = (-2.6f * k).toSp()
@@ -392,137 +523,53 @@ internal fun Clock(time: HubTime, modifier: Modifier) {
     }
 }
 
+/** One dot for each page. The one of this page is a longer line, which goes over to the next one with the finger. */
 @Composable
-private fun Dots(count: Int, current: Int, modifier: Modifier) {
+private fun Dots(count: Int, pager: PagerState, modifier: Modifier) {
     val point = LocalPoint.current
     if (count > 1) Canvas(modifier.height(point * 5)) {
-        val step = 12 * point.toPx()
-        for (i in 0 until count) drawCircle(
-            Color.White.copy(alpha = if (i == current) 0.95f else 0.38f), size.height / 2,
-            Offset(size.width / 2 + (i - (count - 1) / 2f) * step, size.height / 2)
-        )
-    }
-}
-
-/** An app's picture in the shape of the icons, with a thin line of light on its edge. */
-@Composable
-private fun Icon(app: HubApp, side: Dp) = Canvas(Modifier.size(side)) {
-    val outline = smoothCorners(size, size.width * ICON_RADIUS)
-    clipPath(outline) {
-        drawImage(app.icon, dstSize = IntSize(size.width.toInt() + 1, size.height.toInt() + 1))
-        drawRect(
-            Brush.verticalGradient(0f to Color.White.copy(alpha = 0.09f), 0.7f to Color.Transparent)
-        )
-        drawPath(
-            outline, Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.42f), 0.14f to Color.White.copy(alpha = 0.12f),
-                0.86f to Color.White.copy(alpha = 0.12f), 1f to Color.White.copy(alpha = 0.26f)
-            ), style = Stroke(1.5.dp.toPx())
-        )
-    }
-}
-
-@Composable
-private fun AppCell(
-    app: HubApp, side: Float, modifier: Modifier, hasLabel: Boolean, onLong: (HubApp) -> Unit,
-    onClick: (HubApp) -> Unit
-) {
-    val point = LocalPoint.current
-    Column(
-        modifier.press(app.label, onLong = { onLong(app) }) { onClick(app) },
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(app, point * side)
-        if (hasLabel) Words(
-            app.label, 12f * point.value, Modifier.padding(top = point * 5, start = 2.dp, end = 2.dp),
-            align = TextAlign.Center, style = TextStyle(shadow = labelShadow)
-        )
-    }
-}
-
-@Composable
-private fun MenuLine(title: String, note: String = "", isOn: Boolean? = null, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().tap(title, onClick).padding(vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Words(title, 17f, lines = 2)
-            if (note.isNotEmpty()) Words(note, 13f, Modifier.padding(top = 3.dp), secondary, lines = 3)
-        }
-        if (isOn != null) {
-            val at by animateFloatAsState(if (isOn) 1f else 0f, tween(180))
-            Canvas(Modifier.padding(start = 14.dp).size(51.dp, 31.dp)) {
-                val round = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
-                drawRoundRect(androidx.compose.ui.graphics.lerp(Color(0x38FFFFFF), Color(0xFF30D158), at), cornerRadius = round)
-                val r = size.height / 2 - 2.dp.toPx()
-                drawCircle(
-                    Color.White, r,
-                    Offset(size.height / 2 + (size.width - size.height) * at, size.height / 2)
-                )
-            }
+        val k = point.toPx()
+        val now = (pager.currentPage % count) + pager.currentPageOffsetFraction
+        val step = 11 * k
+        val more = 9 * k
+        var x = (size.width - (count - 1) * step - more) / 2
+        for (i in 0 until count) {
+            // the last page is next to the first one
+            val far = abs(now - i).let { minOf(it, count - it) }.coerceAtMost(1f)
+            val wide = size.height + more * (1 - far)
+            drawRoundRect(
+                Color.White.copy(alpha = mix(0.95f, 0.36f, far)), Offset(x - size.height / 2, 0f), Size(wide, size.height),
+                androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+            )
+            x += step + more * (1 - far)
         }
     }
 }
 
+/** While a film runs, and at night if that is wanted: black, with a faint clock that wanders a little. */
 @Composable
-private fun AllApps(
-    apps: List<HubApp>, insets: PaddingValues, onLong: (HubApp) -> Unit, onClose: () -> Unit,
-    onClick: (HubApp) -> Unit
-) {
-    var words by remember { mutableStateOf("") }
-    val shown = remember(apps, words) {
-        apps.filter { it.label.contains(words.trim(), ignoreCase = true) }
-    }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .softBackdrop(Color(0x99090C14), Color(0xE60B0D12))
-            .pointerInput(Unit) { detectTapGestures { onClose() } }
-            .padding(top = insets.calculateTopPadding() + 12.dp)
-            .padding(horizontal = 14.dp)
-    ) {
-        Row(
-            Modifier.fillMaxWidth().height(46.dp).background(Color.White.copy(alpha = 0.12f), SmoothShape(40f))
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Canvas(Modifier.size(20.dp)) { drawArt("search", center, size.width, secondary, line = 2f) }
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.weight(1f)) {
-                if (words.isEmpty()) Words("Search", 16f, color = secondary)
-                BasicTextField(
-                    words, { words = it }, Modifier.fillMaxWidth().semantics { contentDescription = "Search" }, singleLine = true,
-                    textStyle = TextStyle(
-                        Color.White, 16.sp, FontWeight.Bold, fontFamily = LocalHubFonts.current.text
-                    ),
-                    cursorBrush = SolidColor(Color.White)
-                )
-            }
-        }
-        LazyVerticalGrid(
-            GridCells.Fixed(4), Modifier.weight(1f).padding(top = 14.dp),
-            contentPadding = PaddingValues(bottom = insets.calculateBottomPadding() + 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            items(shown, key = { it.key }) { AppCell(it, 60f, Modifier, true, onLong, onClick) }
-        }
-    }
-}
-
-/** At night and while a film runs: black, with a faint clock that wanders a little. */
-@Composable
-internal fun DarkClock(time: HubTime, shift: Offset) {
-    Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
+internal fun DarkClock(time: HubTime, shift: Offset, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
         Column(
             Modifier.graphicsLayer {
-                translationX = shift.x * 6
-                translationY = shift.y * 14
+                translationX = shift.x * 3
+                translationY = shift.y * 7
             },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Words(time.date, 17f, color = Color(0xFF55565B))
-            Words(time.time, 104f, color = Color(0xFF6A6B70))
+            Words(time.date, 17f, color = Color(0xFF77787E))
+            Words(time.time, 104f, color = Color(0xFF8C8D93))
         }
     }
+}
+
+/** How to get in, below everything else. */
+@Composable
+private fun LockHint(insets: PaddingValues, strength: () -> Float) = Box(
+    Modifier.fillMaxSize().graphicsLayer { alpha = strength(); transformOrigin = TransformOrigin.Center }, Alignment.BottomCenter
+) {
+    Words(
+        "Swipe up to unlock", 13f, Modifier.padding(bottom = (insets.calculateBottomPadding() / 2 - 8.dp).coerceAtLeast(3.dp)),
+        Color.White.copy(alpha = 0.8f), style = labelShadow
+    )
 }

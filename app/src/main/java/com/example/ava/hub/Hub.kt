@@ -2,9 +2,13 @@ package com.example.ava.hub
 
 import android.content.Context
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import com.example.ava.esphome.voiceassistant.VoiceAssistant
 import com.example.ava.hub.ui.HubActions
 import com.example.ava.hub.ui.HubLook
+import com.example.ava.hub.ui.HubMemory
+import com.example.ava.hub.ui.HubSheet
+import com.example.ava.hub.ui.HubWallpaper
 import com.example.ava.leds.LedStrip
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +30,9 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -50,7 +57,7 @@ private val KEEPS_EVERY = 1.minutes
  */
 @Singleton
 class Hub @Inject constructor(
-    @ApplicationContext private val context: Context, settings: HubSettingsStore, private val phone: PhoneMedia
+    @ApplicationContext private val context: Context, private val settings: HubSettingsStore, private val phone: PhoneMedia
 ) : HubActions {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val store = HubStore(File(context.filesDir, "hub"))
@@ -68,6 +75,20 @@ class Hub @Inject constructor(
     val wallpaper = store.wallpaper
     val cover = store.cover
 
+    /** The home screen and the always-on display turn into each other, so they share what is open. */
+    val sheet = HubSheet()
+    val memory = HubMemory()
+    internal var onHome = emptyList<String>()
+
+    /** Also true after the screen was turned off while the home screen was open. */
+    @Volatile
+    internal var isHomeInFront = false
+
+    private val preparing = Mutex()
+    private var prepared: Pair<String, HubWallpaper>? = null
+
+    /** The last one, so that a screen has it at once. */
+    val shownWallpaper get() = prepared?.second
     private val screens = LinkedHashMap<Any, HubLook>()
     private val _look = MutableStateFlow<HubLook?>(null)
 
@@ -129,6 +150,27 @@ class Hub @Inject constructor(
                 delay(SHINES_EVERY)
             }
         }
+    }
+
+    /** Makes the computer's wallpaper fit this screen, or takes an evening sky if it has never sent one. */
+    internal suspend fun prepareWallpaper(): HubWallpaper = withContext(Dispatchers.Default) {
+        store.isLoaded.await()
+        preparing.withLock {
+            val picture = store.wallpaper.value
+            val name = picture?.name.orEmpty()
+            prepared?.let { if (it.first == name) return@withLock it.second }
+            val (width, height) = context.screenSize()
+            val bitmap = picture?.let { decodeToFill(it.data, width, height) } ?: eveningSky(width, height)
+            bitmap.toWallpaper().also { prepared = name to it }
+        }
+    }
+
+    /** Android shows its own one while an app opens or closes and when it asks for the code, so it should be the same. */
+    internal suspend fun showWallpaperEverywhere() {
+        if (!context.isHomeApp()) return
+        prepareWallpaper()
+        val (name, wallpaper) = prepared ?: return
+        if (name.isNotEmpty()) context.setSystemWallpaper(settings, name, wallpaper.image.asAndroidBitmap())
     }
 
     /** Every screen of it tells how it looks, or null when it goes away. */

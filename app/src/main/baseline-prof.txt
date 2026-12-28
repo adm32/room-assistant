@@ -1,0 +1,15 @@
+# What Android translates into machine code when the app is installed. Otherwise it only does that while the
+# phone charges with its screen off, which never happens to a home screen that is always on.
+Lcom/example/ava/**;
+HSPLcom/example/ava/hub/**;->**(**)**
+HPLcom/example/ava/leds/**;->**(**)**
+HPLcom/example/ava/wakewords/**;->**(**)**
+HPLcom/example/ava/esphome/**;->**(**)**
+Landroidx/compose/**;
+HSPLandroidx/compose/animation/**;->**(**)**
+HSPLandroidx/compose/foundation/**;->**(**)**
+HSPLandroidx/compose/runtime/**;->**(**)**
+HSPLandroidx/compose/ui/**;->**(**)**
+HSPLandroidx/collection/**;->**(**)**
+HPLandroidx/lifecycle/**;->**(**)**
+HPLkotlinx/coroutines/**;->**(**)**

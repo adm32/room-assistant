@@ -15,6 +15,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -133,11 +134,6 @@ fun makeGlass(wall: Pixels, wallScale: Float, area: Rect, radius: Float, point: 
 private fun part(value: Float, light: Float) =
     ((value.coerceIn(0f, 1f) + light).coerceIn(0f, 1f) * 255 + 0.5f).toInt()
 
-private fun smooth(from: Float, to: Float, value: Float): Float {
-    val v = ((value - from) / (to - from)).coerceIn(0f, 1f)
-    return v * v * (3 - 2 * v)
-}
-
 /** The colour between four pixels. */
 private fun Pixels.sample(x: Float, y: Float, into: FloatArray) {
     val fx = (x - 0.5f).coerceIn(0f, width - 1.001f)
@@ -172,4 +168,41 @@ fun makeLines(picture: Pixels): Pixels = with(picture) {
         )
         ((smooth(24f, 88f, change) * 255).toInt() shl 24) or 0xFFFFFF
     })
+}
+
+/** The picture, much smaller and so soft that only its colours are left, for behind the apps. */
+fun makeSoft(picture: Pixels): Pixels {
+    val step = (picture.width / 90).coerceAtLeast(1)
+    val width = picture.width / step
+    val height = picture.height / step
+    var now = Array(3) { FloatArray(width * height) }
+    for (y in 0 until height) for (x in 0 until width) {
+        val sums = IntArray(3)
+        for (dy in 0 until step) for (dx in 0 until step) {
+            val color = picture.argb[(y * step + dy) * picture.width + x * step + dx]
+            for (i in 0 until 3) sums[i] += color shr (16 - 8 * i) and 255
+        }
+        for (i in 0 until 3) now[i][y * width + x] = sums[i] / (step * step).toFloat()
+    }
+    // three times an average along both sides looks like a real blur
+    val reach = width / 14
+    repeat(3) { now = Array(3) { now[it].average(width, height, reach, 1, width).average(height, width, reach, width, 1) } }
+    return Pixels(width, height, IntArray(width * height) { at ->
+        (0 until 3).fold(0xFF) { all, i -> (all shl 8) or now[i][at].roundToInt().coerceIn(0, 255) }
+    })
+}
+
+/** Every number becomes the average of its neighbours. [step] leads to the next one, [line] to the next line. */
+private fun FloatArray.average(length: Int, lines: Int, reach: Int, step: Int, line: Int): FloatArray {
+    val out = FloatArray(size)
+    for (l in 0 until lines) {
+        fun at(i: Int) = this[l * line + i.coerceIn(0, length - 1) * step]
+        var sum = 0f
+        for (i in -reach..reach) sum += at(i)
+        for (i in 0 until length) {
+            out[l * line + i * step] = sum / (2 * reach + 1)
+            sum += at(i + reach + 1) - at(i - reach)
+        }
+    }
+    return out
 }

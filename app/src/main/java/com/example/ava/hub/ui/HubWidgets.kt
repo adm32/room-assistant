@@ -1,5 +1,6 @@
 package com.example.ava.hub.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -11,11 +12,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,7 +34,9 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +59,9 @@ import com.example.ava.hub.HubNumbers
 import com.example.ava.hub.HubState
 import com.example.ava.hub.HubThing
 import com.example.ava.hub.HubWeek
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.max
 import kotlin.math.min
 
@@ -184,23 +190,36 @@ private fun animated(value: Float): State<Float> =
 @Composable
 fun HubWidget(
     kind: String,
-    state: HubState,
+    state: State<HubState>,
     letters: List<String>,
     cover: ImageBitmap?,
     actions: HubActions,
     onMore: (HubThing) -> Unit
 ) {
-    val gauges = state.gauges[kind]
-    val numbers = state.numbers[kind]
-    val week = state.weeks[kind]
-    when {
-        kind == "batteries" -> BatteriesWidget(state.batteries)
-        kind == "home" -> HomeWidget(state.things, actions, onMore)
-        kind == "media" -> MediaWidget(state.media, cover, actions)
-        gauges != null -> GaugesWidget(gauges)
-        numbers != null -> NumbersWidget(numbers, letters, actions)
-        week != null -> WeekWidget(week, letters)
+    // so that news for one widget don't touch the others
+    @Composable
+    fun <T> part(what: HubState.() -> T) = remember(kind) { derivedStateOf { state.value.what() } }.value
+    when (part { typeOf(kind) }) {
+        WidgetType.BATTERIES -> BatteriesWidget(part { batteries })
+        WidgetType.HOME -> HomeWidget(part { things }, actions, onMore)
+        WidgetType.MEDIA -> MediaWidget(part { media }, cover, actions)
+        WidgetType.GAUGES -> part { gauges[kind] }?.let { GaugesWidget(it) }
+        WidgetType.NUMBERS -> part { numbers[kind] }?.let { NumbersWidget(it, letters, actions) }
+        WidgetType.WEEK -> part { weeks[kind] }?.let { WeekWidget(it, letters) }
+        null -> Unit
     }
+}
+
+private enum class WidgetType { BATTERIES, HOME, MEDIA, GAUGES, NUMBERS, WEEK }
+
+private fun HubState.typeOf(kind: String) = when (kind) {
+    "batteries" -> WidgetType.BATTERIES
+    "home" -> WidgetType.HOME
+    "media" -> WidgetType.MEDIA
+    in gauges -> WidgetType.GAUGES
+    in numbers -> WidgetType.NUMBERS
+    in weeks -> WidgetType.WEEK
+    else -> null
 }
 
 private fun column(i: Int, count: Int = 4) =
@@ -341,12 +360,16 @@ fun ThingTile(thing: HubThing, onLong: (() -> Unit)? = null, onClick: () -> Unit
         )
     }
     val isOutline = LocalIsOutline.current
+    val haptics = LocalHapticFeedback.current
     val ink = if (isOutline) Color.White.copy(alpha = if (lit) 1f else 0.55f)
     else if (pale) Color.Black.copy(alpha = 0.72f) else Color.White.copy(alpha = if (lit) 1f else 0.8f)
     Box(
         Modifier
             .fillMaxSize()
-            .press(thing.name, enabled = !thing.isGone, onLong = onLong, onClick = onClick)
+            .press(thing.name, enabled = !thing.isGone, onLong = onLong) {
+                haptics.performHapticFeedback(if (thing.isOn) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                onClick()
+            }
             .graphicsLayer { alpha = if (thing.isGone) 0.45f else 1f }
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -408,7 +431,11 @@ private fun MediaButton(name: String, size: Float, actions: HubActions) {
     }
 }
 
-/** A button that gives way under the finger. */
+/** A finger that only scrolls shouldn't press anything on its way. In milliseconds. */
+private const val PRESSED_AFTER = 45L
+private const val PRESSED_AT_LEAST = 60L
+
+/** A button that gives way under the finger and springs back. */
 @Composable
 internal fun Modifier.press(
     label: String,
@@ -416,14 +443,15 @@ internal fun Modifier.press(
     onLong: (() -> Unit)? = null,
     onClick: () -> Unit
 ): Modifier {
-    var isDown by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (isDown) 0.9f else 1f, spring(0.6f, 700f))
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val scale = remember { Animatable(1f) }
     val click by rememberUpdatedState(onClick)
     val long by rememberUpdatedState(onLong)
     return this
         .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+            scaleX = scale.value
+            scaleY = scale.value
         }
         .semantics {
             contentDescription = label
@@ -433,11 +461,25 @@ internal fun Modifier.press(
             if (!enabled) Modifier else Modifier.pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
-                        isDown = true
-                        tryAwaitRelease()
-                        isDown = false
+                        var isDown = false
+                        val sinks = scope.launch {
+                            delay(PRESSED_AFTER)
+                            isDown = true
+                            scale.animateTo(0.9f, swing(0.18f, 0.9f))
+                        }
+                        val isClicked = tryAwaitRelease()
+                        sinks.cancel()
+                        scope.launch {
+                            if (isClicked && !isDown) withTimeoutOrNull(PRESSED_AT_LEAST) { scale.animateTo(0.92f, swing(0.1f)) }
+                            scale.animateTo(1f, swing(0.3f, 0.55f))
+                        }
                     },
-                    onLongPress = long?.let { { _ -> it() } },
+                    onLongPress = long?.let {
+                        { _ ->
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            long?.invoke()
+                        }
+                    },
                     onTap = { click() }
                 )
             }

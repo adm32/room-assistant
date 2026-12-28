@@ -247,9 +247,13 @@ def has_overlay(title: str = "Assistant") -> bool:
     return bool(re.search(rf"Window #\d+ Window\{{\S+ \S+ {title}\}}", adb("shell", "dumpsys window windows")))
 
 
-def resumed() -> str:
+def opened(app: str) -> str:
     lines = [line for line in adb("shell", "dumpsys activity activities").splitlines() if "ResumedActivity" in line]
-    return "\n".join(line for line in lines if APP in line)
+    return "\n".join(line for line in lines if app in line)
+
+
+def resumed() -> str:
+    return opened(APP)
 
 
 def is_in_front() -> bool:
@@ -273,7 +277,22 @@ async def wait_for(what: str, check) -> None:
     expect(what, check())
 
 
+def make_it_noon() -> None:
+    """At night the home screen turns into thin lines after a while."""
+    offset = 12 - time.gmtime().tm_hour
+    adb("shell", "cmd time_zone_detector set_auto_detection_enabled false")
+    adb("shell", f"cmd alarm set-timezone Etc/GMT{-offset:+d}")
+
+
+def drag(*steps: tuple[int, int]) -> None:
+    """Moves a finger without letting go in between, see pull_up()."""
+    kinds = ["DOWN"] + ["MOVE"] * (len(steps) - 1)
+    lines = [f"'{kind} {x} {y}'" for kind, (x, y) in zip(kinds, steps)] + [f"'UP {steps[-1][0]} {steps[-1][1]}'"]
+    adb("shell", f"for step in {' '.join(lines)}; do input motionevent $step; done")
+
+
 async def main() -> None:
+    make_it_noon()
     # otherwise Android explains how to leave an app without bars, on top of the always-on display
     adb("shell", "settings put secure immersive_mode_confirmations confirmed")
     adb("shell", "input keyevent HOME")
@@ -321,8 +340,25 @@ async def main() -> None:
         pull_up()
         find("Search")
         picture("apps")
+        drag((540, 700), (540, 900), (540, 1300), (540, 1800))
+        await wait_for("The apps can be pulled down again", lambda: not look_for("Search"))
+        pull_up()
+        tap("Search")
+        adb("shell", "input text clo")
+        await asyncio.sleep(SLOW)
+        picture("apps-search")
+        adb("shell", "input keyevent ENTER")
+        await wait_for("The first app that was found opens", lambda: "ResumedActivity" in opened(CLOCK))
         adb("shell", "input keyevent HOME")
-        await asyncio.sleep(2)
+        await wait_for("The home button closes it", lambda: is_in_front() and not look_for("Search"))
+        hold(*find("Settings"))
+        find("App info")
+        picture("app-menu")
+        close("App info")
+        tap("Settings")
+        await wait_for("An app opens from its icon", lambda: not is_in_front())
+        adb("shell", "input keyevent HOME")
+        await wait_for("And the home screen comes back", is_in_front)
 
     with part("The assistant"):
         await home.talk("home")
@@ -365,6 +401,40 @@ async def main() -> None:
         await asyncio.sleep(SLOW)
         adb("shell", "input tap 540 1200")
         await wait_for("A tap shows everything again", lambda: is_in_front() and is_awake())
+        tap("Desk Lamp")
+        command = await computer.read_command()
+        expect("It can be used at once", command["id"] == "switch.lamp")
+
+    with part("Lock screen with a code"):
+        adb("shell", "locksettings set-pin 1234")
+        try:
+            adb("shell", "input keyevent POWER")
+            await wait_for("The lines are there on a phone with a code", lambda: "AlwaysOn" in resumed() and is_awake())
+            await asyncio.sleep(SLOW)
+            adb("shell", "input tap 540 1200")
+            find("Swipe up to unlock")
+            picture("locked")
+            tap("Desk Lamp")
+            command = await computer.read_command()
+            expect("Lamps work on a locked phone", command["id"] == "switch.lamp")
+            expect("It is still locked", "AlwaysOn" in resumed())
+            pull_up()
+            await asyncio.sleep(SLOW)
+            picture("code")
+            adb("shell", "input text 1234")
+            adb("shell", "input keyevent ENTER")
+            await wait_for("The code opens the home screen", lambda: is_in_front() and is_awake())
+            adb("shell", OPEN_CLOCK)
+            await wait_for("Another app is open before the screen goes off", lambda: not is_in_front())
+        finally:
+            adb("shell", "locksettings clear --old 1234")
+        adb("shell", "input keyevent POWER")
+        await wait_for("The lines come above another app too", lambda: "AlwaysOn" in resumed() and is_awake())
+        await asyncio.sleep(SLOW)
+        adb("shell", "input tap 540 1200")
+        await wait_for("The other app comes back", lambda: "ResumedActivity" in opened(CLOCK) and is_awake())
+        adb("shell", "input keyevent HOME")
+        await wait_for("The home button still works", is_in_front)
 
     with part("Above another app"):
         # not the settings, which hide everything that apps show above them

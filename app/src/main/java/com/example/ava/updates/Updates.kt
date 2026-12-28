@@ -17,6 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.inject.Inject
@@ -82,6 +83,9 @@ class Updates @Inject constructor(
                 if (app.state.value.release != null && app.isAllowed && canRestart()) {
                     while (isBusy()) delay(RETRY_WHEN_BUSY_AFTER)
                     app.install(byUser = false)
+                } else if (app.isAllowed && canRestart() && withContext(Dispatchers.IO) { app.isSlow() }) {
+                    while (isBusy()) delay(RETRY_WHEN_BUSY_AFTER)
+                    app.speedUp()
                 }
             }
             delay(CHECK_EVERY)

@@ -1,5 +1,6 @@
 package com.example.ava.hub
 
+import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -8,7 +9,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
+import android.view.View
+import androidx.compose.ui.geometry.Rect
 import com.example.ava.hub.ui.HubApp
+import com.example.ava.hub.ui.HubShortcut
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +33,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /** As many apps as fit on the home screen of a phone. */
 private const val APPS_TO_BEGIN_WITH = 13
+private const val MOST_SHORTCUTS = 4
 
 /** The apps on this device. */
 @Singleton
@@ -82,13 +87,26 @@ class HubApps @Inject constructor(@ApplicationContext private val context: Conte
         }.onFailure { Timber.w(it, "Can't read the apps") }
     }
 
-    fun launch(app: HubApp) = attempt {
+    /** It grows out of its icon, which is at [from] in this [view]. */
+    fun launch(app: HubApp, view: View, from: Rect) = attempt {
         val component = ComponentName.unflattenFromString(app.key) ?: return@attempt
-        context.startActivity(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(component)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        )
+        val place = android.graphics.Rect(from.left.toInt(), from.top.toInt(), from.right.toInt(), from.bottom.toInt())
+        val grows = if (place.isEmpty) null
+        else ActivityOptions.makeScaleUpAnimation(view, place.left, place.top, place.width(), place.height()).toBundle()
+        launcher.startMainActivity(component, me, place, grows)
     }
+
+    /** What the app offers for a long press, for example a chat. Android only tells that to the home app. */
+    fun shortcuts(app: HubApp): List<HubShortcut> = runCatching {
+        val name = ComponentName.unflattenFromString(app.key)?.packageName
+        if (name == null || !launcher.hasShortcutHostPermission()) return emptyList()
+        val query = LauncherApps.ShortcutQuery().setPackage(name).setQueryFlags(
+            LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
+        )
+        launcher.getShortcuts(query, me).orEmpty().filter { it.isEnabled }.sortedBy { it.rank }.take(MOST_SHORTCUTS).map {
+            HubShortcut((it.shortLabel ?: it.longLabel ?: "").toString()) { attempt { launcher.startShortcut(it, null, null) } }
+        }.filter { it.label.isNotBlank() }
+    }.onFailure { Timber.w(it, "Can't read what the app offers") }.getOrDefault(emptyList())
 
     fun about(app: HubApp) = attempt {
         val component = ComponentName.unflattenFromString(app.key) ?: return@attempt

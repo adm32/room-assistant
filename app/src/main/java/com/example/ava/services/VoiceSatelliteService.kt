@@ -68,6 +68,9 @@ class VoiceSatelliteService() : LifecycleService() {
     lateinit var hub: Hub
 
     @Inject
+    lateinit var alwaysOn: AlwaysOn
+
+    @Inject
     lateinit var hubSettingsStore: HubSettingsStore
 
     private val wifiWakeLock = WifiWakeLock()
@@ -192,12 +195,14 @@ class VoiceSatelliteService() : LifecycleService() {
 
     /** On the home screen, or on top of other apps. */
     private fun startShowingAssistant() {
-        if (isHomeApp()) hub.start()
+        if (isHomeApp()) {
+            hub.start()
+            alwaysOn.start()
+        }
         _voiceSatellite.onEach { hub.use(it?.voiceAssistant) }.launchIn(lifecycleScope)
         // the assistant is above the island
         lifecycleScope.launch { IslandOverlay(this@VoiceSatelliteService, hub, hubSettingsStore).run() }
         lifecycleScope.launch { AssistantOverlay(this@VoiceSatelliteService, hub, hubSettingsStore).run() }
-        lifecycleScope.launch { AlwaysOn(this@VoiceSatelliteService, hubSettingsStore, lastProblem).run() }
     }
 
     private fun updateNotificationOnStateChanges() = _voiceSatellite

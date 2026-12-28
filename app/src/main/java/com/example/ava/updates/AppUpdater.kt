@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
+import androidx.profileinstaller.ProfileVerifier
 import com.example.ava.BuildConfig
 import com.example.ava.notifications.showUpdateNotification
 import dagger.hilt.android.AndroidEntryPoint
@@ -22,12 +23,19 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import timber.log.Timber
+import java.io.File
+import java.io.InputStream
 import java.security.DigestOutputStream
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val EXTRA_BY_USER = "com.example.ava.BY_USER"
+
+/** The kind of profile that a release has is for Android 12 and newer. */
+private const val PROFILES_SINCE = Build.VERSION_CODES.S
+private const val VERIFIES_WITHIN = 30L
 private val json = Json { ignoreUnknownKeys = true }
 
 /** The newest version of the app. Every release has this as update.json. */
@@ -37,8 +45,13 @@ data class AppRelease(
     val versionName: String,
     val file: String,
     val size: Long,
-    val sha256: String
+    val sha256: String,
+    /** Tells Android what to translate into machine code while it installs the app, which makes it much smoother. */
+    val profile: AppProfile? = null
 )
+
+@Serializable
+data class AppProfile(val file: String, val size: Long, val sha256: String)
 
 enum class UpdateStatus { IDLE, CHECKING, INSTALLING, FAILED }
 
@@ -67,10 +80,37 @@ class AppUpdater @Inject constructor(@param:ApplicationContext private val conte
     val isAllowed get() = context.packageManager.canRequestPackageInstalls()
 
     suspend fun check() = exclusively(UpdateStatus.CHECKING) {
-        val release = download("${BuildConfig.RELEASE_URL}/update.json") { it.readBytes() }
+        val newest = download("${BuildConfig.RELEASE_URL}/update.json") { it.readBytes() }
             ?.let { json.decodeFromString(AppRelease.serializer(), it.decodeToString()) }
-            ?.takeIf { it.versionCode > BuildConfig.VERSION_CODE }
-        _state.update { it.copy(release = release, isChecked = true) }
+        _state.update { it.copy(release = newest?.takeIf { it.versionCode > BuildConfig.VERSION_CODE }, isChecked = true) }
+        own = newest?.takeIf { it.versionCode == BuildConfig.VERSION_CODE }
+    }
+
+    /** What is known about the version that runs, if it is the newest one. */
+    @Volatile
+    private var own: AppRelease? = null
+    private val triedFile = File(context.filesDir, "translated-version.txt")
+
+    /**
+     * Whether Android runs this version without having translated it, for example because a browser installed it.
+     * Then it would only get smooth after a night with the screen off.
+     */
+    fun isSlow(): Boolean {
+        if (Build.VERSION.SDK_INT < PROFILES_SINCE || own?.profile == null) return false
+        if (runCatching { triedFile.readText() }.getOrNull() == BuildConfig.VERSION_CODE.toString()) return false
+        val status = runCatching { ProfileVerifier.getCompilationStatusAsync().get(VERIFIES_WITHIN, TimeUnit.SECONDS) }
+            .onFailure { Timber.w(it, "Can't see how the app runs") }.getOrNull() ?: return false
+        Timber.i("How the app runs: ${status.profileInstallResultCode}, translated: ${status.isCompiledWithProfile}")
+        return !status.isCompiledWithProfile
+    }
+
+    /** Installs the version that runs once more, this time with its profile. The app restarts for that. */
+    suspend fun speedUp() {
+        val release = own ?: return
+        if (!isAllowed) return
+        // only once, whatever happens
+        triedFile.writeText(BuildConfig.VERSION_CODE.toString())
+        exclusively(UpdateStatus.INSTALLING) { install(release, byUser = false, from = File(context.applicationInfo.sourceDir)) }
     }
 
     /**
@@ -93,7 +133,8 @@ class AppUpdater @Inject constructor(@param:ApplicationContext private val conte
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
 
-    private fun install(release: AppRelease, byUser: Boolean) {
+    /** [from] is where the app already is on this phone, null if it has to be downloaded. */
+    private fun install(release: AppRelease, byUser: Boolean, from: File? = null) {
         require(release.file.matches(Regex("[A-Za-z0-9._-]+\\.apk"))) { "Unexpected file: ${release.file}" }
         val installer = context.packageManager.packageInstaller
         installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
@@ -106,13 +147,20 @@ class AppUpdater @Inject constructor(@param:ApplicationContext private val conte
         installer.openSession(installer.createSession(params)).use { session ->
             try {
                 val digest = MessageDigest.getInstance("SHA-256")
-                download("${BuildConfig.RELEASE_URL}/${release.file}") { input ->
-                    session.openWrite("app", 0, release.size).use { output ->
+                val take = { input: InputStream ->
+                    session.openWrite("base.apk", 0, release.size).use { output ->
                         input.copyTo(DigestOutputStream(output, digest))
                         session.fsync(output)
                     }
-                } ?: error("The new version is missing")
+                }
+                (if (from != null) from.inputStream().use(take) else download("${BuildConfig.RELEASE_URL}/${release.file}", take))
+                    ?: error("The new version is missing")
                 check(digest.digest().toHex() == release.sha256) { "The new version is damaged" }
+                // it also works without, only slower
+                runCatching { release.profile?.let { session.add(it) } }.onFailure {
+                    Timber.w(it, "Can't get the profile of the app")
+                    if (from != null) throw it
+                }
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
                 val result = Intent(context, UpdateReceiver::class.java).putExtra(EXTRA_BY_USER, byUser)
@@ -121,6 +169,18 @@ class AppUpdater @Inject constructor(@param:ApplicationContext private val conte
                 session.abandon()
                 throw e
             }
+        }
+    }
+
+    /** Android expects it to be called like the app. */
+    private fun PackageInstaller.Session.add(profile: AppProfile) {
+        if (Build.VERSION.SDK_INT < PROFILES_SINCE) return
+        require(profile.file.matches(Regex("[A-Za-z0-9._-]+\\.dm"))) { "Unexpected file: ${profile.file}" }
+        val data = download("${BuildConfig.RELEASE_URL}/${profile.file}") { it.readBytes() } ?: error("It is missing")
+        check(data.sha256() == profile.sha256) { "It is damaged" }
+        openWrite("base.dm", 0, data.size.toLong()).use {
+            it.write(data)
+            fsync(it)
         }
     }
 

@@ -19,7 +19,7 @@ data class HubSettings(
     /** What is on the home screen, null for what the computer suggests. */
     val apps: List<String>? = null,
     val staysOn: Boolean = true,
-    val isDarkAtNight: Boolean = true,
+    val isDarkAtNight: Boolean = false,
     val turnsPages: Boolean = true,
     /** Whether the home screen stays as thin lines when the screen is turned off. */
     val isAlwaysOn: Boolean = true,
