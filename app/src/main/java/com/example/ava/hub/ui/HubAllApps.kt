@@ -46,6 +46,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -87,7 +88,17 @@ internal fun AllApps(
     val focus = LocalFocusManager.current
     val close by rememberUpdatedState(onClose)
     val isSeen by remember { derivedStateOf { pull.at > 0f } }
-    LaunchedEffect(isOpen) { if (!isOpen) focus.clearFocus() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // else the keyboard is there again when somebody comes back to the home screen
+    fun stopTyping() {
+        focus.clearFocus()
+        keyboard?.hide()
+    }
+    LaunchedEffect(isOpen) { if (!isOpen) stopTyping() }
+    val open = { app: HubApp, from: Rect ->
+        stopTyping()
+        onOpen(app, from)
+    }
     // the next time it begins at the top again
     LaunchedEffect(isSeen) {
         if (isSeen) return@LaunchedEffect
@@ -152,7 +163,7 @@ internal fun AllApps(
                     textStyle = TextStyle(Color.White, 17.sp, FontWeight.Bold, fontFamily = LocalHubFonts.current.text),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     // the first one that was found
-                    keyboardActions = KeyboardActions(onGo = { if (words.isNotBlank()) shown.firstOrNull()?.let { onOpen(it, Rect.Zero) } }),
+                    keyboardActions = KeyboardActions(onGo = { if (words.isNotBlank()) shown.firstOrNull()?.let { open(it, Rect.Zero) } }),
                     cursorBrush = SolidColor(Color.White)
                 )
             }
@@ -166,7 +177,7 @@ internal fun AllApps(
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             items(shown, key = { it.key }, contentType = { 0 }) {
-                AppCell(it, 60f, Modifier.animateItem(), TextStyle.Default, onHold, onOpen)
+                AppCell(it, 60f, Modifier.animateItem(), TextStyle.Default, onHold, open)
             }
         }
     }

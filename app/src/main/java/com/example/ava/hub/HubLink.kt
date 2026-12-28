@@ -44,7 +44,7 @@ class HubLink(
     private val onMessage: (JsonObject) -> Unit
 ) : Closeable {
     private class Client(val socket: Socket) {
-        val outgoing = Channel<String>(64, BufferOverflow.DROP_OLDEST)
+        val outgoing = Channel<() -> String?>(64, BufferOverflow.DROP_OLDEST)
         fun close() {
             outgoing.close()
             runCatching { socket.close() }
@@ -75,21 +75,23 @@ class HubLink(
     }
 
     /** Returns whether a computer is there to get it. */
-    fun send(message: JsonObject): Boolean =
-        client.value?.outgoing?.trySend(message.toString())?.isSuccess == true
+    fun send(message: JsonObject): Boolean = send { message.toString() }
+
+    /** Asks for the [line] only when it can be sent, so that it can contain what has happened meanwhile. */
+    fun send(line: () -> String?): Boolean = client.value?.outgoing?.trySend(line)?.isSuccess == true
 
     private fun accept(socket: Socket) {
         if (!socket.inetAddress.isAtHome()) return socket.close()
         socket.soTimeout = SILENT_AFTER.inWholeMilliseconds.toInt()
         socket.tcpNoDelay = true
         val new = Client(socket)
-        for (message in greeting()) new.outgoing.trySend(message.toString())
+        for (message in greeting()) new.outgoing.trySend { message.toString() }
         client.getAndUpdate { new }?.close()
         scope.launch(Dispatchers.IO) {
             runCatching {
                 val output = socket.getOutputStream()
                 for (line in new.outgoing) {
-                    output.write((line + "\n").toByteArray())
+                    output.write(((line() ?: continue) + "\n").toByteArray())
                     output.flush()
                 }
             }

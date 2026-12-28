@@ -115,7 +115,9 @@ internal fun rememberApps(state: State<HubState>, installed: List<HubApp>, chose
     return remember(links, installed, chosen, names) {
         // an app with the same name does it better
         val all = links.filter { link -> installed.none { it.label.equals(link.label, ignoreCase = true) } } + installed
-        val keys = appsForHome(all.map { it.key to it.label }, chosen, names)
+        // a page that has become an app stays where it was
+        val now = pages.associate { page -> LINK + page.url to installed.find { it.label.equals(page.name, ignoreCase = true) }?.key }
+        val keys = appsForHome(all.map { it.key to it.label }, chosen?.map { now[it] ?: it }, names)
         ShownApps(all, keys.mapNotNull { key -> all.find { it.key == key } })
     }
 }

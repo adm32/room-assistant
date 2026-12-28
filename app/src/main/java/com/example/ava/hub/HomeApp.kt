@@ -19,6 +19,7 @@ import timber.log.Timber
 
 /** Android only offers it as the home app while this is turned on. */
 private const val HOME_ALIAS = "com.example.ava.hub.HomeAlias"
+private const val MOUSE_ACTIVITY = "com.example.ava.hub.MouseActivity"
 
 val hubFonts = HubFonts(
     text = FontFamily(Font(R.font.hub_text, FontWeight.Bold)),
@@ -33,6 +34,11 @@ fun Context.isHomeApp(): Boolean {
 
 private fun Context.offerAsHomeApp() = packageManager.setComponentEnabledSetting(
     ComponentName(packageName, HOME_ALIAS), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP
+)
+
+/** Shows the trackpad among the apps. Nobody without a computer that knows it needs that. */
+internal fun Context.offerMouse() = packageManager.setComponentEnabledSetting(
+    ComponentName(packageName, MOUSE_ACTIVITY), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP
 )
 
 /** Android's own question whether this should be the home app, null if there is none. */

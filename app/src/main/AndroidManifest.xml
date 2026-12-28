@@ -113,7 +113,27 @@
             android:stateNotNeeded="true"
             android:taskAffinity="${applicationId}.hub"
             android:theme="@style/Theme.Ava.Hub"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
+
+        <!-- The trackpad for the computer. It shows up among the apps once a computer has said that it knows it. -->
+        <activity
+            android:name=".hub.MouseActivity"
+            android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_mouse"
+            android:label="@string/label_mouse"
+            android:launchMode="singleTask"
+            android:roundIcon="@mipmap/ic_mouse"
+            android:screenOrientation="portrait"
+            android:taskAffinity="${applicationId}.mouse"
+            android:theme="@style/Theme.Ava.Hub"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".hub.AlwaysOnActivity"
             android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"

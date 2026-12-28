@@ -28,7 +28,8 @@ data class HubSettings(
     /** Whether the assistant is also shown on top of other apps. */
     val showsAssistant: Boolean = true,
     /** The name of the picture that Android has as its wallpaper. */
-    val systemWallpaper: String = ""
+    val systemWallpaper: String = "",
+    val mouse: MouseOptions = MouseOptions()
 )
 
 @Suppress("unused")
@@ -62,4 +63,6 @@ interface HubSettingsStore : SettingsStore<HubSettings> {
         get() = setting(get = { showsAssistant }, set = { copy(showsAssistant = it) })
     val systemWallpaper: SettingState<String>
         get() = setting(get = { systemWallpaper }, set = { copy(systemWallpaper = it) })
+    val mouse: SettingState<MouseOptions>
+        get() = setting(get = { mouse }, set = { copy(mouse = it) })
 }

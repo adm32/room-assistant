@@ -61,7 +61,13 @@ class Hub @Inject constructor(
 ) : HubActions {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val store = HubStore(File(context.filesDir, "hub"))
-    private val link = HubLink(scope, greeting = { listOf(hello(), shown()) }, onMessage = store::receive)
+    private val link: HubLink = HubLink(scope, greeting = { listOf(hello(), shown()) }) { if (!mouse.hear(it)) store.receive(it) }
+
+    /** This phone as the mouse of the computer. */
+    internal val mouse: PcMouse = PcMouse(scope, File(context.noBackupFilesDir, "mouse"), link.isConnected, link::send) {
+        val starts = store.state.value.starts
+        starts.isNotEmpty() && home.send(mapOf("action" to "press", "entity_id" to starts))
+    }
     private val _isStarted = MutableStateFlow(false)
 
     /** Whether this phone uses the home screen. Nothing of it shows up before that. */
@@ -135,6 +141,7 @@ class Hub @Inject constructor(
         if (!_isStarted.compareAndSet(expect = false, update = true)) return
         scope.launch(Dispatchers.IO) {
             store.load()
+            mouse.start()
             link.start()
             while (true) {
                 delay(KEEPS_EVERY)
@@ -143,6 +150,9 @@ class Hub @Inject constructor(
         }
         scope.launch {
             combine(look, showsIsland) { _, _ -> shown() }.distinctUntilChanged().drop(1).collect { link.send(it) }
+        }
+        scope.launch {
+            store.state.map { it.takesMouse }.distinctUntilChanged().collect { if (it) context.offerMouse() }
         }
         scope.launch {
             for (thing in shines) {

@@ -240,6 +240,30 @@ private fun DrawScope.sign(name: String, stroke: Color, fill: Color, dots: Color
             drawRoundRect(stroke, Offset(5f, 10.5f), Size(14f, 10.5f), CornerRadius(3f))
         }
 
+        "windows" -> drawPath(path("M4 4h7.4v7.4H4ZM12.6 4H20v7.4h-7.4ZM4 12.6h7.4V20H4ZM12.6 12.6H20V20h-7.4Z"), stroke)
+        "switch" -> {
+            box(3f, 7.5f, 12f, 11f, 2.4f)
+            lines("M8 4.500h10.600A2.400 2.400 0 0 1 21 6.900V15")
+        }
+
+        "exit" -> lines("M10 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h3M14.500 8l4 4-4 4M18 12H9.500")
+        "sound", "soundoff" -> {
+            drawPath(path("M4 10v4h3l4 3.500v-11L7 10Z"), stroke)
+            drawPath(path("M4 10v4h3l4 3.500v-11L7 10Z"), stroke, style = pen)
+            lines(if (name == "sound") "M14.500 9.200a4 4 0 0 1 0 5.600M17 6.700a7.500 7.500 0 0 1 0 10.600" else "M15 9.500l5 5M20 9.500l-5 5")
+        }
+
+        "keys" -> {
+            box(2.5f, 6f, 19f, 12f, 2.8f)
+            lines("M6.500 10h.01M10.200 10h.01M13.800 10h.01M17.500 10h.01M8.500 14h7")
+        }
+
+        "erase" -> lines("M8.500 6H19a2.400 2.400 0 0 1 2.400 2.400v7.200A2.400 2.400 0 0 1 19 18H8.500L2.600 12ZM12 9.800l4.400 4.400M16.400 9.800 12 14.200")
+        "enter" -> lines("M19 6v5a3 3 0 0 1-3 3H5.500M9 10l-4 4 4 4")
+        "left" -> lines("M19 12H5.500M11 6l-6 6 6 6")
+        "right" -> lines("M5 12h13.500M13 6l6 6-6 6")
+        "up" -> lines("M12 19V5.500M6 11l6-6 6 6")
+        "down" -> lines("M12 5v13.500M6 13l6 6 6-6")
         "plus" -> lines("M12 5v14M5 12h14")
         "minus" -> lines("M5 12h14")
         "close" -> lines("M5 5 19 19M19 5 5 19")

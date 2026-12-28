@@ -25,7 +25,23 @@ data class HubState(
     /** The values that make each LED strip white, as 0xRRGGBB. */
     val whites: List<Int> = emptyList(),
     /** A film or a game fills the computer's screen, so nothing else should shine. */
-    val isBusy: Boolean = false
+    val isBusy: Boolean = false,
+    /** Whether this phone can be the mouse of the computer. */
+    val takesMouse: Boolean = false,
+    /** What turns the computer on, for example button.pc. */
+    val starts: String = ""
+)
+
+/** How the trackpad feels. */
+@Serializable
+data class MouseOptions(
+    /** From 1 to 10. */
+    val pointerSpeed: Float = 5f,
+    val scrollSpeed: Float = 5f,
+    val isNatural: Boolean = true,
+    val isLefty: Boolean = false,
+    /** A short tick for each click. */
+    val ticks: Boolean = true
 )
 
 @Serializable

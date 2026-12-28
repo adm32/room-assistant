@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A trackpad with a pointer on it -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#3DFFFFFF"
+        android:pathData="M39,34h30a8,8 0,0 1,8 8v24a8,8 0,0 1,-8 8h-30a8,8 0,0 1,-8 -8v-24a8,8 0,0 1,8 -8Z"
+        android:strokeWidth="2.6"
+        android:strokeColor="#F2FFFFFF" />
+    <path
+        android:pathData="M31.5,65H76.5M54,65V73.5"
+        android:strokeWidth="2.2"
+        android:strokeColor="#F2FFFFFF" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48.5,40.2L62.4,51.8L56.2,52.5L59.7,59.3L56.5,60.9L53.1,54L48.5,58.2Z"
+        android:strokeWidth="1.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineJoin="round" />
+</vector>

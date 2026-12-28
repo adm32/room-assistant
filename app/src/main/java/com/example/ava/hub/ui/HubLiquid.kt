@@ -65,11 +65,12 @@ private fun useBackdrop(): GraphicsLayer? {
 /**
  * Liquid glass that really bends what is behind it, whatever that is. The widgets don't need that:
  * they stand still, so theirs is made once (see [makeGlass]). This one is worked out by the graphics
- * chip, only for the size of the glass and only when something changes.
+ * chip, only for the size of the glass and only when something changes. A finger lights it up unless it
+ * isn't [isTouchable].
  */
 @Composable
 internal fun LiquidGlass(
-    corner: Dp, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit
+    corner: Dp, modifier: Modifier = Modifier, isTouchable: Boolean = true, content: @Composable BoxScope.() -> Unit
 ) {
     val behind = useBackdrop()
     val maker = LocalLightMaker.current
@@ -87,7 +88,7 @@ internal fun LiquidGlass(
     Box(
         modifier
             .onGloballyPositioned { place = it.positionInRoot() }
-            .pointerInput(Unit) {
+            .then(if (!isTouchable) Modifier else Modifier.pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
                         val change = awaitPointerEvent(PointerEventPass.Initial).changes.first()
@@ -95,7 +96,7 @@ internal fun LiquidGlass(
                         if (change.pressed) finger = change.position
                     }
                 }
-            }
+            })
             .drawBehind {
                 program.apply {
                     set("size", size.width, size.height)

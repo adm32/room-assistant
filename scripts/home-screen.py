@@ -3,6 +3,8 @@ sends what the home screen shows, and Home Assistant. Leaves pictures in device-
 
 import asyncio
 import base64
+import hashlib
+import hmac
 import importlib
 import io
 import json
@@ -16,6 +18,8 @@ import time
 from contextlib import contextmanager, suppress
 
 from aioesphomeapi import APIClient, APIConnectionError, HomeassistantServiceCall, VoiceAssistantTimerEventType
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from PIL import Image, ImageDraw
 
 runs = importlib.import_module("voice-runs")
@@ -40,6 +44,7 @@ def part(name: str):
     except (Missing, OSError, SystemExit, APIConnectionError) as e:
         expect(f"{name}: {e or 'it took too long'}", False)
         adb("shell", "input keyevent WAKEUP")
+        adb("shell", "wm dismiss-keyguard")
         adb("shell", "input keyevent HOME")
         time.sleep(SLOW)
 
@@ -169,11 +174,14 @@ class Computer:
     async def read(self) -> dict:
         return await asyncio.to_thread(self.next_message)
 
-    async def read_command(self) -> dict:
+    async def read_with(self, name: str) -> dict:
         while True:
             message = await self.read()
-            if "do" in message:
+            if name in message:
                 return message
+
+    async def read_command(self) -> dict:
+        return await self.read_with("do")
 
     def send(self, **news) -> None:
         self.socket.sendall(json.dumps(news).encode() + b"\n")
@@ -182,6 +190,35 @@ class Computer:
         with suppress(OSError):
             self.socket.shutdown(socket.SHUT_RDWR)
         self.socket.close()
+
+
+class Mouse:
+    """The computer's half of the secret, see MouseSecret.kt."""
+
+    def __init__(self, asked: dict) -> None:
+        phone = base64.b64decode(asked["key"])
+        own = ec.generate_private_key(ec.SECP256R1())
+        numbers = own.public_key().public_numbers()
+        self.key = numbers.x.to_bytes(32, "big") + numbers.y.to_bytes(32, "big")
+        self.salt = bytes(range(16))
+        point = ec.EllipticCurvePublicNumbers(
+            int.from_bytes(phone[:32], "big"), int.from_bytes(phone[32:], "big"), ec.SECP256R1()).public_key()
+        self.secret = hashlib.sha256(own.exchange(ec.ECDH(), point)).digest()
+        self.salts = base64.b64decode(asked["salt"]) + self.salt
+        number = int.from_bytes(hashlib.sha256(phone + self.key).digest()[:4], "big") % 1000000
+        self.code = f"{number // 1000:03} {number % 1000:03}"
+
+    def answer(self, state: str) -> dict:
+        return {"state": state, "key": base64.b64encode(self.key).decode(), "salt": base64.b64encode(self.salt).decode(),
+                "name": "DESK"}
+
+    def open(self, message: dict) -> list:
+        box = base64.b64decode(message["x"])
+        signature = hmac.digest(hmac.digest(self.secret, b"sign" + self.salts, "sha256"), box[:-16], "sha256")
+        assert signature[:16] == box[-16:], "the signature is wrong"
+        lock = hmac.digest(self.secret, b"lock" + self.salts, "sha256")
+        words = Cipher(algorithms.AES(lock), modes.CBC(box[8:24])).decryptor().update(box[24:-16])
+        return json.loads(words[:-words[-1]])
 
 
 STATE = {
@@ -207,6 +244,21 @@ STATE = {
 }
 
 
+class Elsewhere:
+    """Home Assistant answers from a thread of its own. The app takes one that is silent for a while for one that is
+    gone, and this script often waits for the emulator longer than that."""
+
+    def __init__(self) -> None:
+        self.loop = asyncio.new_event_loop()
+        threading.Thread(target=self.loop.run_forever, daemon=True).start()
+
+    async def run(self, what):
+        return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(what, self.loop))
+
+    def do(self, what, *data) -> None:
+        self.loop.call_soon_threadsafe(what, *data)
+
+
 class HomeAssistant(runs.Home):
     """Also has a lamp, batteries and the weather, and an automation for what is tapped."""
 
@@ -217,8 +269,12 @@ class HomeAssistant(runs.Home):
         self.client.subscribe_home_assistant_states(lambda entity, attribute: self.wanted.add((entity, attribute or "")))
         self.client.subscribe_service_calls(self.events.put_nowait)
 
-    def say(self, entity: str, state: str, attribute: str = "") -> None:
-        self.client.send_home_assistant_state(entity, attribute, state)
+    async def next_event(self) -> HomeassistantServiceCall:
+        return await asyncio.wait_for(self.events.get(), 15)
+
+    def forget_events(self) -> None:
+        while not self.events.empty():
+            self.events.get_nowait()
 
     async def talk(self, name: str) -> bool:
         """Takes a picture of each part of a command, and says if something was above the other apps."""
@@ -227,15 +283,15 @@ class HomeAssistant(runs.Home):
         self.send(event.VOICE_ASSISTANT_RUN_START, url=f"{runs.COMPUTER}/long.wav")
         self.send(event.VOICE_ASSISTANT_STT_START)
         await asyncio.sleep(SLOW)
-        image = picture(f"{name}-listens")
-        is_above = has_overlay() and shows_island(image)
+        image = await asyncio.to_thread(picture, f"{name}-listens")
+        is_above = await asyncio.to_thread(has_overlay) and shows_island(image)
         self.send(event.VOICE_ASSISTANT_STT_VAD_END)
         self.send(event.VOICE_ASSISTANT_STT_END, text="What is the capital of Hungary?")
         await asyncio.sleep(SLOW)
-        picture(f"{name}-thinks")
+        await asyncio.to_thread(picture, f"{name}-thinks")
         self.send(event.VOICE_ASSISTANT_TTS_START, text="Budapest, it lies on both sides of the Danube.")
         await asyncio.sleep(SLOW)
-        picture(f"{name}-answers")
+        await asyncio.to_thread(picture, f"{name}-answers")
         self.send(event.VOICE_ASSISTANT_TTS_END, url=f"{runs.COMPUTER}/short.wav")
         self.send(event.VOICE_ASSISTANT_RUN_END)
         await self.wait("the end of the answer", self.finished.get(), 60)  # drawing holds it up without a graphics chip
@@ -306,21 +362,32 @@ async def main() -> None:
     hello = await computer.connect()
     print(hello)
     computer.send(**STATE, wallpaper=wallpaper(hello["width"], hello["height"]))
+    elsewhere = Elsewhere()
     home = HomeAssistant()
-    await home.connect()
+    await elsewhere.run(home.connect())
+
+    def say(entity: str, state: str, attribute: str = "") -> None:
+        elsewhere.do(home.client.send_home_assistant_state, entity, attribute, state)
+
     asked = {(LAMP, ""), (LAMP, "rgb_color"), ("switch.lamp", ""), ("weather.home", "temperature")}
     await wait_for("It asks Home Assistant for what it shows", lambda: asked <= home.wanted)
-    home.say(LAMP, "on")
-    home.say(LAMP, "(255, 120, 0)", "rgb_color")
-    home.say("weather.home", "3.4", "temperature")
-    home.say("sensor.phone_battery_level", "61")
+    say(LAMP, "on")
+    say(LAMP, "(255, 120, 0)", "rgb_color")
+    say("weather.home", "3.4", "temperature")
+    say("sensor.phone_battery_level", "61")
     await asyncio.sleep(3)
     picture("full")
+    with part("The menu"):
+        hold(540, 330)
+        find("Night clock")
+        picture("menu")
+        tap("Turn the pages")  # or what this test looks for is on another page
+        close("Night clock")
 
     tap("Desk Lamp")
     command = await computer.read_command()
     expect("The computer is told about a tapped lamp", command == {"do": "turn_on", "id": "switch.lamp"})
-    home.say("switch.lamp", "on")
+    say("switch.lamp", "on")
     await asyncio.sleep(12)  # the bars in the island move for a while
     adb("shell", "dumpsys", "gfxinfo", APP, "reset")
     await asyncio.sleep(15)
@@ -332,10 +399,6 @@ async def main() -> None:
         find("Relax")
         picture("light")
         close("Relax")
-        hold(540, 330)
-        find("Night clock")
-        picture("menu")
-        close("Night clock")
     with part("All apps"):
         pull_up()
         find("Search")
@@ -351,6 +414,7 @@ async def main() -> None:
         await wait_for("The first app that was found opens", lambda: "ResumedActivity" in opened(CLOCK))
         adb("shell", "input keyevent HOME")
         await wait_for("The home button closes it", lambda: is_in_front() and not look_for("Search"))
+        expect("No keyboard is left on the home screen", "mInputShown=false" in adb("shell", "dumpsys input_method"))
         hold(*find("Settings"))
         find("App info")
         picture("app-menu")
@@ -361,11 +425,11 @@ async def main() -> None:
         await wait_for("And the home screen comes back", is_in_front)
 
     with part("The assistant"):
-        await home.talk("home")
+        await elsewhere.run(home.talk("home"))
 
     with part("The island"):
         timer = VoiceAssistantTimerEventType.VOICE_ASSISTANT_TIMER_STARTED
-        home.client.send_voice_assistant_timer_event(timer, "1", "Tea", 420, 400, True)
+        elsewhere.do(home.client.send_voice_assistant_timer_event, timer, "1", "Tea", 420, 400, True)
         await asyncio.sleep(SLOW)
         picture("island")
         tap("Island")
@@ -391,7 +455,7 @@ async def main() -> None:
         await wait_for("The home screen stays as lines when the screen is turned off", lambda: "AlwaysOn" in resumed() and is_awake())
         await asyncio.sleep(SLOW)
         picture("always-on")
-        await home.talk("always-on")
+        await elsewhere.run(home.talk("always-on"))
         adb("shell", "input keyevent POWER")
         await wait_for("The power button shows everything again", lambda: is_in_front() and is_awake())
         await asyncio.sleep(3)
@@ -449,21 +513,54 @@ async def main() -> None:
         expect("The island hides while an app fills the screen", max(high for _, high in top.getextrema()) < 90)
         adb("shell", OPEN_CLOCK)
         await wait_for("The island is there again", lambda: shows_island(picture("app-island-again")))
-        expect("The assistant is above the other app", await home.talk("app"))
+        expect("The assistant is above the other app", await elsewhere.run(home.talk("app")))
         await wait_for("Nothing is left above the other app", lambda: not has_overlay())
+
+    with part("The trackpad"):
+        launcher = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER"
+        activity = f"{APP}/com.example.ava.hub.MouseActivity"
+        offered = lambda: "MouseActivity" in adb("shell", f"cmd package query-activities --brief {launcher}")
+        expect("It isn't among the apps before a computer wants it", not offered())
+        computer.send(takesMouse=True, starts="button.pc")
+        await wait_for("It is an app then", offered)
+        adb("shell", f"am start {launcher} -n {activity}")
+        mouse = Mouse((await computer.read_with("mouse"))["mouse"])
+        computer.send(mouse=mouse.answer("asking"))
+        find(mouse.code)
+        picture("mouse-asks")
+        computer.send(mouse=mouse.answer("on"), volume={"level": 40, "isMuted": False})
+        find("Left")
+        await asyncio.sleep(SLOW)
+        drag((300, 900), (340, 940), (420, 1020), (520, 1100), (620, 1180))
+        moved = mouse.open(await computer.read_with("x"))
+        expect(f"The pointer moves with the finger: {moved}", moved[0]["m"][0] > 0 and moved[0]["m"][1] > 0)
+        tap("Sound")
+        find("Volume")
+        picture("mouse-sound")
+        tap("Keyboard")
+        await wait_for("The phone's keyboard comes too", lambda: "mInputShown=true" in adb("shell", "dumpsys input_method"))
+        await asyncio.sleep(SLOW)
+        adb("shell", "input text hi")
+        written = ""
+        while "hi" not in written:
+            written += "".join(touch.get("t", "") for touch in mouse.open(await computer.read_with("x")))
+        expect("What is typed arrives", True)
+        picture("mouse-keyboard")
+        adb("shell", "input keyevent HOME")
+        await wait_for("The home screen is there again", is_in_front)
+        expect("The computer is told that it is over", (await computer.read_with("mouse"))["mouse"] == {"off": True})
 
     with part("Without the computer"):
         computer.close()
         adb("shell", "input keyevent HOME")
         await wait_for("No island is left above the home screen", lambda: not has_overlay("Island"))
-        while not home.events.empty():
-            home.events.get_nowait()
+        elsewhere.do(home.forget_events)
         tap("Desk Lamp")
-        event = await asyncio.wait_for(home.events.get(), 15)
+        event = await elsewhere.run(home.next_event())
         expect("Home Assistant is told instead", event.is_event and event.service == "esphome.room_assistant_hub"
                and event.data == {"action": "turn_off", "entity_id": "switch.lamp"})
         picture("without-computer")
-        await home.client.disconnect()
+        await elsewhere.run(home.client.disconnect())
 
     with part("It comes back"):
         old = pid()

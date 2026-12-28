@@ -92,6 +92,7 @@
     <string name="label_not_now">Not now</string>
     <string name="label_songs">Room Assistant, songs for the island</string>
     <string name="label_hub">Home screen</string>
+    <string name="label_mouse">PC Remote</string>
     <string name="description_hub">Lamps, batteries, the computer and your apps at a glance, and the assistant when you talk. Tap to open it.</string>
     <string name="label_hub_home">Use as the phone\'s home screen</string>
     <string name="description_hub_home">The home button opens it, and it is always there. You can go back at any time.</string>
