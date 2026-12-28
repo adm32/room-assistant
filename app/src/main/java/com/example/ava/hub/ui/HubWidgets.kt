@@ -301,7 +301,9 @@ private fun HomeWidget(things: List<HubThing>, actions: HubActions, onMore: (Hub
         }
     }
     shown.forEachIndexed { i, it ->
-        At(column(i, shown.size), 77f, 62f) { ThingTile(it) { actions.switch(it) } }
+        At(column(i, shown.size), 77f, 62f) {
+            ThingTile(it, if (it.hasMore) ({ onMore(it) }) else null) { actions.switch(it) }
+        }
         if (it.hasMore) At(column(i, shown.size), 129f, 78f, 34f) {
             Box(Modifier.fillMaxSize().tap("${it.name}, colour") { onMore(it) })
         }
@@ -320,7 +322,7 @@ val LocalPoint = staticCompositionLocalOf { 1.dp }
 
 /** Lit in the light's own colour or amber (lamps), or blue (plugs) while it is on. */
 @Composable
-fun ThingTile(thing: HubThing, onClick: () -> Unit) {
+fun ThingTile(thing: HubThing, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     val lit = thing.isOn && !thing.isGone
     val color = thing.color?.let(::rgb)?.takeIf { it.purity() >= 0.16f }
     val pale = lit && color != null && color.lightness() > 0.72f
@@ -336,7 +338,7 @@ fun ThingTile(thing: HubThing, onClick: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .press(thing.name, enabled = !thing.isGone, onClick = onClick)
+            .press(thing.name, enabled = !thing.isGone, onLong = onLong, onClick = onClick)
             .graphicsLayer { alpha = if (thing.isGone) 0.45f else 1f }
     ) {
         Canvas(Modifier.fillMaxSize()) {

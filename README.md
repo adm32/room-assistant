@@ -6,6 +6,8 @@ Turns an old Android phone into an always-on voice assistant for one room, conne
 
 - **LED strips:** controls cheap Bluetooth LED strips near the phone and shows them in Home Assistant
   as a light with on/off, colour and brightness. No separate Bluetooth bridge is needed.
+- **A home screen** for a phone that is always on: lamps, batteries, the weather, your apps, and a drop of glass that
+  moves with your voice while you talk to the assistant.
 - **Restarting by itself** after a reboot, or if Android stops the app.
 
 After a command like turning on a lamp, the phone stays quiet. It still speaks answers, questions and
@@ -85,6 +87,20 @@ straight to the phone, on the port after the one for Home Assistant (normally UD
 Supported are strips with a Bluetooth name that starts with `ELK-BLE`, `ELK-BTC`, `ELK-BULB`,
 `ELK-LAMPL`, `MELK`, `LEDBLE`, `LED-`, `JACKYLED` or `XROCKER`. They usually come with the apps Lotus
 Lantern, duoCo Strip or similar. The app also lists the names of strips it doesn't support.
+
+## Home screen
+
+Open it with **Settings > Home screen**. With **Use as the phone's home screen** the home button leads there, and it comes
+back after a restart. To go back, choose your old home app in Android's settings under **Default apps**.
+
+Hold a lamp for its colour and brightness, an app to take it away, or the time for the settings. Swipe up for all apps.
+The screen stays on while the phone is charging or has enough battery. It gets darker when nobody touches it, and from
+23:00 to 7:00 there is only a faint clock.
+
+What it shows comes from a computer at home. The computer connects to the phone on TCP port 6055 and sends one JSON object
+per line, see `hub/HubData.kt` and `scripts/home-screen.py`. Home Assistant keeps the lamps, batteries and weather up to
+date, also when the computer is off. Allow the phone's device to perform actions in Home Assistant and make an automation
+for the event `esphome.room_assistant_hub` to switch lamps from the phone without the computer.
 
 ## Your own wake words
 

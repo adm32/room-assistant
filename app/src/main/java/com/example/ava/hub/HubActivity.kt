@@ -202,7 +202,10 @@ class HubActivity : ComponentActivity() {
         val isFaint = look == HubLook.DARK && view.phase == AssistantPhase.HIDDEN
         val staysOn = options?.staysOn ?: true && battery.let { it == null || it.isCharging || it.level > EMPTY }
         LaunchedEffect(isFaint, staysOn) { setScreen(isFaint, staysOn) }
-        LaunchedEffect(look) { showBars(look == HubLook.NORMAL) }
+        LaunchedEffect(look) {
+            showBars(look == HubLook.NORMAL)
+            hub.isDark.value = look == HubLook.DARK
+        }
 
         val shown = state.copy(batteries = listOfNotNull(battery?.let(::thisPhone)) + state.batteries)
         val links = remember(state.links) { state.links.map { HubApp(LINK + it.url, it.name, makeLinkIcon()) } }

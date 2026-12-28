@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -381,14 +382,16 @@ private fun Clock(time: HubTime, modifier: Modifier) {
             digits, Brush.verticalGradient(
                 0f to Color.White.copy(alpha = 0.97f), 1f to Color(0xFFDDE2EA).copy(alpha = 0.80f),
                 startY = at.y + 26 * k, endY = at.y + 104 * k
-            ), at, shadow = Shadow(Color(0x73101828), Offset(0f, 2.2f * k), 9 * k)
+            ), at, shadow = Shadow(Color(0x73101828), Offset(0f, 2.2f * k), 9 * k),
+            // Android keeps the style and shadow of the last time if none is given
+            drawStyle = Fill
         )
         // the bright line where glass catches the light from above
         drawText(
             digits, Brush.verticalGradient(
                 0f to Color.White, 0.5f to Color.White.copy(alpha = 0.25f), 1f to Color.White.copy(alpha = 0.9f),
                 startY = at.y + 26 * k, endY = at.y + 104 * k
-            ), at, drawStyle = Stroke(1.1f * k)
+            ), at, shadow = Shadow.None, drawStyle = Stroke(1.1f * k)
         )
     }
 }

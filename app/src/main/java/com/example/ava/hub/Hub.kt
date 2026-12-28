@@ -62,6 +62,11 @@ class Hub @Inject constructor(@ApplicationContext private val context: Context) 
     /** Whether the home screen is what the user looks at. */
     val isInFront = MutableStateFlow(false)
 
+    /** Only a faint clock is on, so the computer needn't measure anything. */
+    val isDark = MutableStateFlow(false)
+    private val isSeen = combine(isInFront, isDark) { isInFront, isDark -> isInFront && !isDark }
+        .stateIn(scope, SharingStarted.Eagerly, false)
+
     val state = combine(store.state, link.isConnected, home.values, pressed) { state, isPcOn, values, pressed ->
         (if (isPcOn) state else state.withoutPc()).withHome(values).withPressed(pressed)
     }.stateIn(scope, SharingStarted.Eagerly, HubState())
@@ -86,7 +91,7 @@ class Hub @Inject constructor(@ApplicationContext private val context: Context) 
                 store.save()
             }
         }
-        scope.launch { isInFront.drop(1).collect { link.send(shown()) } }
+        scope.launch { isSeen.drop(1).collect { link.send(shown()) } }
         scope.launch {
             for (thing in shines) {
                 tell(thing)
@@ -155,7 +160,7 @@ class Hub @Inject constructor(@ApplicationContext private val context: Context) 
         }
     }
 
-    private fun shown() = buildJsonObject { put("shown", isInFront.value) }
+    private fun shown() = buildJsonObject { put("shown", isSeen.value) }
 }
 
 /** What is still true when the computer is off. */

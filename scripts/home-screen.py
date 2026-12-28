@@ -17,6 +17,7 @@ from PIL import Image, ImageDraw
 runs = importlib.import_module("voice-runs")
 APP = "io.github.adm32.roomassistant"
 LAMP = "light.strip"
+SLOW = 4  # seconds until the emulator, which has no graphics chip, has drawn something new
 
 
 def adb(*command: str) -> str:
@@ -51,6 +52,7 @@ def expect(what: str, isTrue: bool) -> None:
     print(f"{time.strftime('%X')} {'OK' if isTrue else 'WRONG'}: {what}", flush=True)
     if not isTrue:
         picture("wrong")
+        print(adb("shell", f"logcat -d --pid=$(pidof {APP}) | tail -60"))
         raise SystemExit(1)
 
 
@@ -122,25 +124,31 @@ class HomeAssistant(runs.Home):
     def say(self, entity: str, state: str, attribute: str = "") -> None:
         self.client.send_home_assistant_state(entity, attribute, state)
 
-    async def talk(self, name: str) -> None:
-        """Takes a picture of each part of a command."""
+    async def talk(self, name: str) -> bool:
+        """Takes a picture of each part of a command, and says if something was above the other apps."""
         event = runs.Event
         await self.ask()
         self.send(event.VOICE_ASSISTANT_RUN_START, url=f"{runs.COMPUTER}/long.wav")
         self.send(event.VOICE_ASSISTANT_STT_START)
-        await asyncio.sleep(2)
+        await asyncio.sleep(SLOW)
         picture(f"{name}-listens")
+        is_above = has_overlay()
         self.send(event.VOICE_ASSISTANT_STT_VAD_END)
         self.send(event.VOICE_ASSISTANT_STT_END, text="What is the capital of Hungary?")
-        await asyncio.sleep(2)
+        await asyncio.sleep(SLOW)
         picture(f"{name}-thinks")
         self.send(event.VOICE_ASSISTANT_TTS_START, text="Budapest, it lies on both sides of the Danube.")
+        await asyncio.sleep(SLOW)
+        picture(f"{name}-answers")
         self.send(event.VOICE_ASSISTANT_TTS_END, url=f"{runs.COMPUTER}/short.wav")
         self.send(event.VOICE_ASSISTANT_RUN_END)
-        await asyncio.sleep(1.2)
-        picture(f"{name}-answers")
         await self.wait("the end of the answer", self.finished.get(), 15)
-        await asyncio.sleep(2)
+        await asyncio.sleep(SLOW)
+        return is_above
+
+
+def has_overlay() -> bool:
+    return bool(re.search(r"Window #\d+ Window\{\S+ \S+ Assistant\}", adb("shell", "dumpsys window windows")))
 
 
 def is_in_front() -> bool:
@@ -150,7 +158,7 @@ def is_in_front() -> bool:
 
 async def main() -> None:
     adb("shell", "input keyevent HOME")
-    await asyncio.sleep(5)
+    await asyncio.sleep(10)
     expect("The home button opens the home screen", is_in_front())
     picture("empty")
 
@@ -184,17 +192,17 @@ async def main() -> None:
 
     x, y = find("Strip")
     adb("shell", f"input swipe {x} {y} {x} {y} 900")
-    await asyncio.sleep(3)
+    find("Relax")
     picture("light")
     adb("shell", "input keyevent BACK")
     await asyncio.sleep(1)
-    adb("shell", "input swipe 540 60 540 60 900")
-    await asyncio.sleep(3)
+    adb("shell", "input swipe 540 330 540 330 900")
+    find("Night clock")
     picture("menu")
     adb("shell", "input keyevent BACK")
     await asyncio.sleep(1)
     adb("shell", "input swipe 540 1900 540 1100 250")
-    await asyncio.sleep(3)
+    find("Search")
     picture("apps")
     adb("shell", "input keyevent HOME")
     await asyncio.sleep(2)
@@ -204,9 +212,8 @@ async def main() -> None:
     adb("shell", "am start -a android.settings.SETTINGS")
     await asyncio.sleep(4)
     expect("Another app is open", not is_in_front())
-    await home.talk("app")
-    windows = adb("shell", "dumpsys window windows")
-    expect("Nothing is left above the other app", not re.search(r"Window #\d+ Window\{\S+ \S+ Assistant\}", windows))
+    expect("The assistant is above the other app", await home.talk("app"))
+    expect("Nothing is left above the other app", not has_overlay())
 
     print("== Without the computer")
     computer.writer.close()
