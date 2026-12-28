@@ -18,6 +18,8 @@ from PIL import Image, ImageDraw
 runs = importlib.import_module("voice-runs")
 APP = "io.github.adm32.roomassistant"
 LAMP = "light.strip"
+CLOCK = "com.google.android.deskclock"
+OPEN_CLOCK = f"am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p {CLOCK}"
 SLOW = 4  # seconds until the emulator, which has no graphics chip, has drawn something new
 wrong: list[str] = []
 
@@ -81,6 +83,16 @@ def pull_up() -> None:
     """Moves a finger up. "input swipe" sends no movement at all if drawing takes longer than the swipe."""
     adb("shell", "for step in 'DOWN 540 1900' 'MOVE 540 1700' 'MOVE 540 1400' 'MOVE 540 1100' 'UP 540 1100'; "
                  "do input motionevent $step; done")
+
+
+def is_dark(image: Image.Image, x: int, y: int) -> bool:
+    return max(image.getpixel((x, y))) < 90
+
+
+def shows_island(name: str) -> bool:
+    """Android lets a window exist that can't be seen, so this looks at the screen of a light app."""
+    image = picture(name)
+    return is_dark(image, 540, 62) and not is_dark(image, 20, 300)
 
 
 def tap(text: str) -> None:
@@ -177,8 +189,8 @@ class HomeAssistant(runs.Home):
         self.send(event.VOICE_ASSISTANT_RUN_START, url=f"{runs.COMPUTER}/long.wav")
         self.send(event.VOICE_ASSISTANT_STT_START)
         await asyncio.sleep(SLOW)
-        picture(f"{name}-listens")
-        is_above = has_overlay()
+        image = picture(f"{name}-listens")
+        is_above = has_overlay() and is_dark(image, 540, 62) and not is_dark(image, 20, 300)
         self.send(event.VOICE_ASSISTANT_STT_VAD_END)
         self.send(event.VOICE_ASSISTANT_STT_END, text="What is the capital of Hungary?")
         await asyncio.sleep(SLOW)
@@ -315,17 +327,18 @@ async def main() -> None:
         await wait_for("A tap shows everything again", lambda: is_in_front() and is_awake())
 
     with part("Above another app"):
-        adb("shell", "am start -a android.settings.SETTINGS")
+        # not the settings, which hide everything that apps show above them
+        adb("shell", f"pm grant {CLOCK} android.permission.POST_NOTIFICATIONS || true")
+        adb("shell", OPEN_CLOCK)
         await wait_for("Another app is open", lambda: not is_in_front())
         computer.send(media=STATE["media"])
-        await wait_for("The island is above the other app", lambda: has_overlay("Island"))
-        await asyncio.sleep(2)
-        picture("app-island")
+        await wait_for("The island is above the other app", lambda: shows_island("app-island"))
         adb("shell", "am start -a android.media.action.STILL_IMAGE_CAMERA")
         await asyncio.sleep(8)
-        picture("app-fills-screen")
-        adb("shell", "am start -a android.settings.SETTINGS")
-        await asyncio.sleep(3)
+        top = picture("app-fills-screen").crop((250, 20, 900, 110))
+        expect("The island hides while an app fills the screen", max(high for _, high in top.getextrema()) < 90)
+        adb("shell", OPEN_CLOCK)
+        await wait_for("The island is there again", lambda: shows_island("app-island-again"))
         expect("The assistant is above the other app", await home.talk("app"))
         await wait_for("Nothing is left above the other app", lambda: not has_overlay())
 

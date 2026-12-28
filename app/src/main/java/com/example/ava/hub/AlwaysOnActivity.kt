@@ -35,6 +35,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -46,6 +47,7 @@ import com.example.ava.hub.ui.ISLAND_AT_REST
 import com.example.ava.hub.ui.LocalHubFonts
 import com.example.ava.hub.ui.LocalLightMaker
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -56,6 +58,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import javax.inject.Inject
 import kotlin.time.Duration
@@ -67,7 +70,12 @@ private const val EXTRA_WAKE = "wake"
 /** Pressing the power button again within this time turns the screen off for good. */
 private val OFF_WITHIN = 2.seconds
 private val LIGHT_SETTLES = 1.5.seconds
-private val UNLOCKS_WITHIN = 700.milliseconds
+private val WAKES_WITHIN = 1.seconds
+private val UNLOCKS_WITHIN = 3.seconds
+private val LOOKS_EVERY = 30.milliseconds
+
+/** While the screen turns off and on again, Android also stops what it shows for a moment. */
+private val STAYS_BEHIND_FOR = 1.5.seconds
 
 internal enum class AfterOff { SHOW_LINES, SHOW_ALL, STAY_OFF }
 
@@ -184,10 +192,14 @@ class AlwaysOnActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // something else came in front, like a call; when the screen turns off AlwaysOn decides
-        if (getSystemService(PowerManager::class.java).isInteractive && !isFinishing) {
-            AlwaysOn.openedAt = null
-            finish()
+        lifecycleScope.launch {
+            delay(STAYS_BEHIND_FOR)
+            // something else came in front, like a call; when the screen turns off AlwaysOn decides
+            val isBehind = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            if (isBehind && getSystemService(PowerManager::class.java).isInteractive && !isFinishing) {
+                AlwaysOn.openedAt = null
+                finish()
+            }
         }
     }
 
@@ -211,15 +223,26 @@ class AlwaysOnActivity : ComponentActivity() {
         if (isLeaving) return
         isLeaving = true
         AlwaysOn.openedAt = null
+        val power = getSystemService(PowerManager::class.java)
         val keyguard = getSystemService(KeyguardManager::class.java)
-        if (!keyguard.isKeyguardLocked || keyguard.isKeyguardSecure) return finish()
-        keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-            override fun onDismissError() = finish()
-            override fun onDismissSucceeded() = finish()
-            override fun onDismissCancelled() = finish()
-        })
         lifecycleScope.launch {
-            delay(UNLOCKS_WITHIN)
+            // the screen stays off if this ends before it is on
+            withTimeoutOrNull(WAKES_WITHIN) { while (!power.isInteractive) delay(LOOKS_EVERY) }
+            if (keyguard.isKeyguardLocked && !keyguard.isKeyguardSecure) {
+                val answer = CompletableDeferred<Unit>()
+                keyguard.requestDismissKeyguard(this@AlwaysOnActivity, object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissError() = finished()
+                    override fun onDismissSucceeded() = finished()
+                    override fun onDismissCancelled() = finished()
+                    private fun finished() {
+                        answer.complete(Unit)
+                    }
+                })
+                // not every phone gives an answer
+                withTimeoutOrNull(UNLOCKS_WITHIN) {
+                    while (keyguard.isKeyguardLocked && !answer.isCompleted) delay(LOOKS_EVERY)
+                }
+            }
             finish()
         }
     }

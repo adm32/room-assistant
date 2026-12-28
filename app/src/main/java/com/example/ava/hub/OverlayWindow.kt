@@ -6,8 +6,10 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -50,7 +52,15 @@ internal class OverlayWindow(
         }
     }
 
-    private class Shown(val view: ComposeView, val params: WindowManager.LayoutParams, val owner: Owner)
+    /** Says when the bars come and go. A listener wouldn't do, because Compose sets its own on the view it is in. */
+    private class Frame(context: Context, private val onInsets: (WindowInsets) -> Unit) : FrameLayout(context) {
+        override fun dispatchApplyWindowInsets(insets: WindowInsets): WindowInsets {
+            onInsets(insets)
+            return super.dispatchApplyWindowInsets(insets)
+        }
+    }
+
+    private class Shown(val view: View, val params: WindowManager.LayoutParams, val owner: Owner)
 
     private val windows = context.getSystemService(WindowManager::class.java)
     private var shown: Shown? = null
@@ -77,9 +87,15 @@ internal class OverlayWindow(
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         val owner = Owner()
-        val view = ComposeView(context).apply {
-            setViewTreeLifecycleOwner(owner)
-            setViewTreeSavedStateRegistryOwner(owner)
+        val view = Frame(context) { insets ->
+            val isFilled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                    !insets.isVisible(WindowInsets.Type.statusBars())
+            val screen = context.resources.displayMetrics
+            if (isOnlyWithBars) hide(isFilled || screen.widthPixels > screen.heightPixels)
+        }
+        view.setViewTreeLifecycleOwner(owner)
+        view.setViewTreeSavedStateRegistryOwner(owner)
+        view.addView(ComposeView(context).apply {
             setContent {
                 CompositionLocalProvider(LocalHubFonts provides hubFonts, LocalLightMaker provides androidLight) {
                     val density = LocalDensity.current
@@ -88,14 +104,7 @@ internal class OverlayWindow(
                     })
                 }
             }
-            if (isOnlyWithBars) setOnApplyWindowInsetsListener { _, insets ->
-                val isFilled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                        !insets.isVisible(WindowInsets.Type.statusBars())
-                val screen = resources.displayMetrics
-                hide(isFilled || screen.widthPixels > screen.heightPixels)
-                insets
-            }
-        }
+        })
         owner.start()
         runCatching { windows.addView(view, params) }
             .onSuccess { shown = Shown(view, params, owner) }
