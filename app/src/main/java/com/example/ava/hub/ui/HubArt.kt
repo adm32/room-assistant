@@ -229,6 +229,12 @@ private fun DrawScope.sign(name: String, stroke: Color, fill: Color, dots: Color
             lines("M15.500 15.500 20.500 20.500")
         }
 
+        "clock" -> lines("M12 7v5.300l3.300 2")
+        "muted" -> {
+            lines("M9 6a3 3 0 0 1 6 0v5M15 14.200a3 3 0 0 1-6-1.700V9M18.500 11.500a6.500 6.500 0 0 1-.8 3M15.300 17.100a6.500 6.500 0 0 1-9.800-5.600M12 18v3")
+            lines("M4 3.500 20 20")
+        }
+
         "power" -> lines("M12 3v8M7 6a8 8 0 1 0 10 0")
         "sun" -> {
             drawCircle(stroke, 4f, Offset(12f, 12f))

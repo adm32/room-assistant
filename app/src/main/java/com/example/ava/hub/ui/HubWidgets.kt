@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
@@ -80,6 +81,8 @@ interface HubActions {
     fun shine(thing: HubThing, color: Int?, brightness: Int?) {}
     fun media(what: String) {}
     fun open(url: String) {}
+    fun talk() {}
+    fun stopRinging() {}
 }
 
 /** Draws in points of the design. */
@@ -87,7 +90,8 @@ private class Pen(
     val scope: DrawScope,
     val k: Float,
     private val measurer: TextMeasurer,
-    private val fonts: HubFonts
+    private val fonts: HubFonts,
+    private val isOutline: Boolean
 ) {
     enum class Align { START, CENTER, END }
 
@@ -118,7 +122,7 @@ private class Pen(
     }
 
     fun ring(x: Float, y: Float, size: Float, share: Float, color: Color) = with(scope) {
-        val line = size * 6 / 63.3f * k
+        val line = size * (if (isOutline) 2.6f else 6f) / 63.3f * k
         val radius = size * k / 2 - line / 2
         val center = Offset(x * k, y * k)
         drawCircle(track, radius, center, style = Stroke(line))
@@ -151,9 +155,9 @@ private class Pen(
             val h = max(min(6f, bar), full * (days.getOrNull(i) ?: 0f) / most)
             val x = left + step * (i + 0.5f)
             drawRoundRect(
-                if (today) ringGreen else Color.White.copy(alpha = 0.2f),
+                if (today) ringGreen else Color.White.copy(alpha = if (isOutline) 0.5f else 0.2f),
                 Offset((x - bar / 2) * k, (top + full - h) * k), Size(bar * k, h * k),
-                CornerRadius(min(6f, bar / 2) * k)
+                CornerRadius(min(6f, bar / 2) * k), if (isOutline) Stroke(1.2f * k) else Fill
             )
             text(
                 letters.getOrElse(i) { "" }, x, top + height - 2.5f, font,
@@ -167,7 +171,8 @@ private class Pen(
 private fun Drawn(draw: Pen.() -> Unit) {
     val measurer = rememberTextMeasurer(cacheSize = 24)
     val fonts = LocalHubFonts.current
-    Canvas(Modifier.fillMaxSize()) { Pen(this, size.width / WIDGET_WIDTH, measurer, fonts).draw() }
+    val isOutline = LocalIsOutline.current
+    Canvas(Modifier.fillMaxSize()) { Pen(this, size.width / WIDGET_WIDTH, measurer, fonts, isOutline).draw() }
 }
 
 @Composable
@@ -334,7 +339,9 @@ fun ThingTile(thing: HubThing, onLong: (() -> Unit)? = null, onClick: () -> Unit
             listOf(lerp(color, Color.Black, 0.04f), lerp(color, Color.Black, 0.2f))
         )
     }
-    val ink = if (pale) Color.Black.copy(alpha = 0.72f) else Color.White.copy(alpha = if (lit) 1f else 0.8f)
+    val isOutline = LocalIsOutline.current
+    val ink = if (isOutline) Color.White.copy(alpha = if (lit) 1f else 0.55f)
+    else if (pale) Color.Black.copy(alpha = 0.72f) else Color.White.copy(alpha = if (lit) 1f else 0.8f)
     Box(
         Modifier
             .fillMaxSize()
@@ -343,6 +350,13 @@ fun ThingTile(thing: HubThing, onLong: (() -> Unit)? = null, onClick: () -> Unit
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val outline = smoothCorners(size, size.width * ICON_RADIUS)
+            if (isOutline) {
+                val edge = if (!lit) Color.White.copy(alpha = 0.35f)
+                else if (!thing.isLamp) Color(0xFF4A9CF5) else color ?: Color(0xFFF5B13D)
+                drawPath(outline, edge, style = Stroke((if (lit) 1.8f else 1.2f).dp.toPx()))
+                drawArt(thing.art, center, size.width * 0.62f, if (lit) edge else ink, Color.Transparent, Color.Black, 1.3f)
+                return@Canvas
+            }
             drawPath(outline, fill)
             clipPath(outline) { drawPath(outline, edgeLight, style = Stroke(1.5.dp.toPx())) }
             drawArt(

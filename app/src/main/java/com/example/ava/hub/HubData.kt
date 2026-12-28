@@ -121,3 +121,27 @@ internal val hubJson = Json {
     ignoreUnknownKeys = true
     coerceInputValues = true
 }
+
+/** A timer that was set by voice. All times are in milliseconds. */
+data class IslandTimer(
+    val name: String,
+    val total: Long,
+    /** When it ends, null while it is paused and when it is over. */
+    val endsAt: Long? = null,
+    val left: Long = 0
+) {
+    val isRinging get() = endsAt == null && left <= 0
+
+    fun leftAt(now: Long) = if (endsAt == null) left else (endsAt - now).coerceAtLeast(0)
+}
+
+/** The battery of this phone, shown for a moment when something happens to it. */
+data class IslandCharge(val level: Int, val isCharging: Boolean)
+
+/** What goes on right now, for the island around the camera. */
+data class Island(
+    val timer: IslandTimer? = null,
+    val media: HubMedia? = null,
+    val charge: IslandCharge? = null,
+    val isMuted: Boolean = false
+)

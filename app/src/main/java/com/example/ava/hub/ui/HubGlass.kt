@@ -11,6 +11,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -156,4 +157,19 @@ private fun Pixels.sample(x: Float, y: Float, into: FloatArray) {
         val bottom = (c shr shift and 255) * (1 - wx) + (d shr shift and 255) * wx
         into[i] = (top * (1 - wy) + bottom * wy) / 255f
     }
+}
+
+/** Only the lines of a picture, white and see-through: where one colour ends and another begins. */
+fun makeLines(picture: Pixels): Pixels = with(picture) {
+    val step = (width / 96).coerceAtLeast(1)
+    fun at(x: Int, y: Int) = argb[y.coerceIn(0, height - 1) * width + x.coerceIn(0, width - 1)]
+    fun apart(a: Int, b: Int) = (0..16 step 8).maxOf { abs((a shr it and 255) - (b shr it and 255)) }
+    Pixels(width, height, IntArray(argb.size) { i ->
+        val x = i % width
+        val y = i / width
+        val change = hypot(
+            apart(at(x - step, y), at(x + step, y)).toFloat(), apart(at(x, y - step), at(x, y + step)).toFloat()
+        )
+        ((smooth(24f, 88f, change) * 255).toInt() shl 24) or 0xFFFFFF
+    })
 }

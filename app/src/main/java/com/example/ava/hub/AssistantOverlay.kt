@@ -1,140 +1,92 @@
 package com.example.ava.hub
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.PixelFormat
-import android.os.Build
-import android.provider.Settings
-import android.view.Gravity
-import android.view.WindowManager
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.DpOffset
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.savedstate.SavedStateRegistryController
-import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ava.hub.ui.AssistantDrop
-import com.example.ava.hub.ui.LocalHubFonts
-import com.example.ava.hub.ui.LocalLightMaker
+import com.example.ava.hub.ui.HubIsland
+import com.example.ava.hub.ui.ISLAND_AT_REST
+import com.example.ava.hub.ui.ISLAND_WIDTH
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import timber.log.Timber
-import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.time.Duration.Companion.milliseconds
 
 /** As much as the longest answer needs. Other apps can't be touched there meanwhile. */
-private const val HEIGHT_DP = 330
+private val HEIGHT = 330.dp
+
+/** The island ends just below the status bar, which is above it. */
+private val ISLAND_HEIGHT = 48.dp
 
 /** Until everything is back in the camera. */
 private val CLOSES_WITHIN = 700.milliseconds
+private val COMES_AFTER = 250.milliseconds
 
 /** Shows the assistant on top of other apps while it is talked to. */
-class AssistantOverlay(
-    private val context: Context, private val hub: Hub, private val settings: HubSettingsStore
-) {
-    private class Owner : SavedStateRegistryOwner {
-        private val registry = LifecycleRegistry(this)
-        private val saved = SavedStateRegistryController.create(this)
-        override val lifecycle: Lifecycle get() = registry
-        override val savedStateRegistry get() = saved.savedStateRegistry
-
-        fun start() {
-            saved.performRestore(null)
-            registry.currentState = Lifecycle.State.RESUMED
-        }
-
-        fun stop() {
-            registry.currentState = Lifecycle.State.DESTROYED
-        }
-    }
-
-    private class Shown(val view: ComposeView, val owner: Owner)
-
-    private val windows = context.getSystemService(WindowManager::class.java)
-    private var shown: Shown? = null
+class AssistantOverlay(context: Context, private val hub: Hub, private val settings: HubSettingsStore) {
     private var view by mutableStateOf(AssistantView())
+    private val window = OverlayWindow(context, "Assistant", null, HEIGHT) { camera ->
+        // it starts hidden, so that it can grow out of the camera
+        var now by remember { mutableStateOf(AssistantView()) }
+        LaunchedEffect(view) { now = view }
+        val hasIsland by hub.showsIsland.collectAsStateWithLifecycle()
+        AssistantDrop(now, { hub.level }, camera = camera, rest = if (hasIsland) ISLAND_AT_REST else null)
+    }
 
     /** Has to run on the main thread. */
     suspend fun run() {
         try {
-            combine(hub.assistant, hub.isInFront, settings.showsAssistant) { view, isHubInFront, isWanted ->
-                if (isWanted && !isHubInFront) view else AssistantView()
+            combine(hub.assistant, hub.look, settings.showsAssistant) { view, look, isWanted ->
+                if (isWanted && look == null) view else AssistantView()
             }.collectLatest {
                 if (it.phase != AssistantPhase.HIDDEN) {
-                    if (shown == null) open()
+                    if (!window.isOpen) {
+                        view = AssistantView()
+                        window.open()
+                    }
                     view = it
-                } else if (shown != null) {
+                } else if (window.isOpen) {
                     view = it
-                    delay(if (hub.isInFront.value) 0.milliseconds else CLOSES_WITHIN)
-                    close()
+                    delay(if (hub.look.value != null) 0.milliseconds else CLOSES_WITHIN)
+                    window.close()
                 }
             }
         } finally {
-            close()
+            window.close()
         }
     }
+}
 
-    @SuppressLint("InlinedApi")
-    private fun open() {
-        if (!Settings.canDrawOverlays(context)) return
-        val density = context.resources.displayMetrics.density
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, (HEIGHT_DP * density).roundToInt(),
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP
-            title = "Assistant"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
-        val owner = Owner()
-        val content = ComposeView(context).apply {
-            setViewTreeLifecycleOwner(owner)
-            setViewTreeSavedStateRegistryOwner(owner)
-            setContent {
-                CompositionLocalProvider(LocalHubFonts provides hubFonts, LocalLightMaker provides androidLight) {
-                    // it starts hidden, so that it can grow out of the camera
-                    var now by remember { mutableStateOf(AssistantView()) }
-                    LaunchedEffect(view) { now = view }
-                    val here = LocalDensity.current
-                    val camera = cameraOf(windows.defaultDisplayCutout())
-                    AssistantDrop(
-                        now, { hub.level },
-                        camera = camera?.let { with(here) { DpOffset(it.x.toDp(), it.y.toDp()) } }
-                    )
+/** Shows the island on top of other apps, except when one fills the whole screen. */
+class IslandOverlay(context: Context, private val hub: Hub, private val settings: HubSettingsStore) {
+    private val window = OverlayWindow(context, "Island", ISLAND_WIDTH, ISLAND_HEIGHT, isOnlyWithBars = true) { camera ->
+        val island by hub.island.collectAsStateWithLifecycle()
+        val view by hub.assistant.collectAsStateWithLifecycle()
+        val showsAssistant by settings.showsAssistant.collectAsStateWithLifecycle(true)
+        HubIsland(
+            island, rememberCover(hub, island.media), camera = camera,
+            isCovered = showsAssistant && view.phase != AssistantPhase.HIDDEN
+        )
+    }
+
+    /** Has to run on the main thread. */
+    suspend fun run() {
+        try {
+            combine(hub.look, hub.showsIsland) { look, isWanted -> isWanted && look == null }
+                .distinctUntilChanged().collectLatest {
+                    if (it) {
+                        delay(COMES_AFTER)
+                        window.open()
+                    } else window.close()
                 }
-            }
+        } finally {
+            window.close()
         }
-        owner.start()
-        view = AssistantView()
-        runCatching { windows.addView(content, params) }
-            .onSuccess { shown = Shown(content, owner) }
-            .onFailure {
-                Timber.w(it, "Can't show the assistant on top of other apps")
-                owner.stop()
-            }
-    }
-
-    private fun close() {
-        val old = shown ?: return
-        shown = null
-        runCatching { windows.removeView(old.view) }.onFailure { Timber.w(it, "Can't remove the assistant") }
-        old.owner.stop()
     }
 }

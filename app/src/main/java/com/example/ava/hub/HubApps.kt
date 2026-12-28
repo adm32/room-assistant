@@ -73,7 +73,10 @@ class HubApps @Inject constructor(@ApplicationContext private val context: Conte
                 runCatching {
                     val key = app.componentName.flattenToShortString()
                     // the version isn't known here, so an app's new icon shows after a restart
-                    known[key] ?: HubApp(key, app.label.toString(), app.getIcon(0).toAppIcon())
+                    known[key] ?: app.getIcon(0).let {
+                        val icon = it.toAppIcon()
+                        HubApp(key, app.label.toString(), icon, it.toAppSign(icon))
+                    }
                 }.onFailure { Timber.w(it, "Can't read an app") }.getOrNull()
             }.sortedWith { a, b -> order.compare(a.label, b.label) }
         }.onFailure { Timber.w(it, "Can't read the apps") }

@@ -21,6 +21,10 @@ data class HubSettings(
     val staysOn: Boolean = true,
     val isDarkAtNight: Boolean = true,
     val turnsPages: Boolean = true,
+    /** Whether the home screen stays as thin lines when the screen is turned off. */
+    val isAlwaysOn: Boolean = true,
+    /** Whether songs, timers and the charger show up around the camera. */
+    val showsIsland: Boolean = true,
     /** Whether the assistant is also shown on top of other apps. */
     val showsAssistant: Boolean = true,
     /** The name of the picture that Android has as its wallpaper. */
@@ -50,6 +54,10 @@ interface HubSettingsStore : SettingsStore<HubSettings> {
         get() = setting(get = { isDarkAtNight }, set = { copy(isDarkAtNight = it) })
     val turnsPages: SettingState<Boolean>
         get() = setting(get = { turnsPages }, set = { copy(turnsPages = it) })
+    val isAlwaysOn: SettingState<Boolean>
+        get() = setting(get = { isAlwaysOn }, set = { copy(isAlwaysOn = it) })
+    val showsIsland: SettingState<Boolean>
+        get() = setting(get = { showsIsland }, set = { copy(showsIsland = it) })
     val showsAssistant: SettingState<Boolean>
         get() = setting(get = { showsAssistant }, set = { copy(showsAssistant = it) })
     val systemWallpaper: SettingState<String>

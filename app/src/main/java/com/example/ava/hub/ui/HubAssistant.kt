@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ava.hub.AssistantPhase
@@ -55,12 +56,13 @@ private val AssistantPhase.isAnswer get() = this == SPEAKING || this == PROBLEM
  * the voice as light, then it is a pill with circling dots, and then it opens and shows the answer.
  *
  * [level] is how loud the voice is right now, from 0 to 1, and [camera] where the camera is. The
- * glass bends the [content]. Without any, for example over other apps, it is only see-through.
+ * glass bends the [content]. Without any, for example over other apps, it is only see-through. If
+ * there is an island around the camera, [rest] is its size and the drop begins and ends as it.
  */
 @Composable
 fun AssistantDrop(
     view: AssistantView, level: () -> Float, modifier: Modifier = Modifier,
-    camera: DpOffset? = null, content: (@Composable () -> Unit)? = null
+    camera: DpOffset? = null, rest: DpSize? = null, content: (@Composable () -> Unit)? = null
 ) = BoxWithConstraints(modifier.fillMaxSize()) {
     val phase = view.phase
     // the words stay while it closes
@@ -71,7 +73,7 @@ fun AssistantDrop(
 
     val width by drop(
         when (phase) {
-            HIDDEN -> 13.dp
+            HIDDEN -> rest?.let { it.width / 2 } ?: 13.dp
             LISTENING -> 78.dp
             THINKING -> 120.dp
             else -> maxWidth / 2 - 12.dp
@@ -79,7 +81,7 @@ fun AssistantDrop(
     )
     val height by drop(
         when (phase) {
-            HIDDEN -> 13.dp
+            HIDDEN -> rest?.let { it.height / 2 } ?: 13.dp
             LISTENING -> 58.dp
             THINKING -> 30.dp
             else -> (words / 2).coerceAtLeast(52.dp)
@@ -87,12 +89,12 @@ fun AssistantDrop(
     )
     val top by drop(
         when (phase) {
-            HIDDEN -> hole.y - 13.dp
+            HIDDEN -> if (rest != null) islandTop(camera) else hole.y - 13.dp
             LISTENING -> 5.dp
             else -> 9.dp
         }, phase == HIDDEN
     )
-    val x by drop(if (phase == HIDDEN) hole.x else maxWidth / 2, phase == HIDDEN)
+    val x by drop(if (phase == HIDDEN && rest == null) hole.x else maxWidth / 2, phase == HIDDEN)
     val corner by drop(if (phase.isAnswer) 44.dp else if (phase == LISTENING) 57.dp else 30.dp, true)
     val open by animateFloatAsState(if (phase.isAnswer) 1f else 0f, spring(1f, 300f))
     val oval by animateFloatAsState(if (phase == LISTENING) 1f else 0f, spring(1f, 420f))

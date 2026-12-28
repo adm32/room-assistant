@@ -51,6 +51,7 @@
         </intent>
     </queries>
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
 
     <application
         android:name=".AvaApplication"
@@ -102,6 +103,16 @@
             android:taskAffinity="${applicationId}.hub"
             android:theme="@style/Theme.Ava.Hub"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".hub.AlwaysOnActivity"
+            android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/label_hub"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:taskAffinity="${applicationId}.alwayson"
+            android:theme="@style/Theme.Ava.Hub" />
         <activity-alias
             android:name=".hub.HomeAlias"
             android:enabled="false"

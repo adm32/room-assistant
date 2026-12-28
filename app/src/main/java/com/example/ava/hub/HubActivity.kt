@@ -1,18 +1,14 @@
 package com.example.ava.hub
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.WallpaperManager
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.provider.Settings
 import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -37,15 +33,11 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.DpOffset
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.example.ava.MainActivity
@@ -53,33 +45,26 @@ import com.example.ava.hub.ui.AssistantDrop
 import com.example.ava.hub.ui.HubActions
 import com.example.ava.hub.ui.HubApp
 import com.example.ava.hub.ui.HubHost
+import com.example.ava.hub.ui.HubIsland
 import com.example.ava.hub.ui.HubLook
 import com.example.ava.hub.ui.HubOption
 import com.example.ava.hub.ui.HubScreen
 import com.example.ava.hub.ui.HubSheet
-import com.example.ava.hub.ui.HubTime
 import com.example.ava.hub.ui.HubWallpaper
+import com.example.ava.hub.ui.ISLAND_AT_REST
 import com.example.ava.hub.ui.LocalHubFonts
 import com.example.ava.hub.ui.LocalLightMaker
-import com.example.ava.hub.ui.makeLinkIcon
 import com.example.ava.notifications.cancelNotListeningNotification
 import com.example.ava.services.EXTRA_START_SATELLITE
 import com.example.ava.services.wasAppOpened
 import com.example.ava.ui.services.ServiceViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.time.Duration
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
-import java.util.Locale
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -87,29 +72,16 @@ import kotlin.time.Duration.Companion.seconds
 
 private val DIM_AFTER = 2.minutes
 private val DARK_AFTER = 30.seconds
-private const val NIGHT_STARTS = 23
-private const val NIGHT_ENDS = 7
-
-/** Without a charger the screen may turn off below this, in percent. */
-private const val EMPTY = 15
-private const val FAINT = 0.01f
-private const val LINK = "link:"
-
-/** The app is in English, so the date is too. */
-private val language = Locale.US
-
 /** How the screen looks after nobody has touched it for a while. */
 internal fun lookAfter(idle: kotlin.time.Duration, hour: Int, isBusy: Boolean, isDarkAtNight: Boolean) = when {
     idle < DARK_AFTER -> HubLook.NORMAL
-    isBusy || isDarkAtNight && (hour >= NIGHT_STARTS || hour < NIGHT_ENDS) -> HubLook.DARK
+    isBusy || isDarkAtNight && isNight(hour) -> HubLook.DARK
     idle >= DIM_AFTER -> HubLook.DIM
     else -> HubLook.NORMAL
 }
 
 /** A place that moves by a few pixels each minute, so that nothing burns into the screen. */
 internal fun placeAt(minute: Int) = Offset(((minute * 3) % 7 - 3).toFloat(), ((minute * 5) % 9 - 4).toFloat())
-
-internal data class Battery(val level: Int, val isCharging: Boolean)
 
 /** The home screen of a phone that is on all day: lamps, batteries, the computer, apps and the assistant. */
 @AndroidEntryPoint
@@ -152,16 +124,6 @@ class HubActivity : ComponentActivity() {
         touchedAt = SystemClock.elapsedRealtime()
     }
 
-    override fun onResume() {
-        super.onResume()
-        hub.isInFront.value = true
-    }
-
-    override fun onPause() {
-        hub.isInFront.value = false
-        super.onPause()
-    }
-
     /** The home button was pressed. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -181,17 +143,22 @@ class HubActivity : ComponentActivity() {
         val state by hub.state.collectAsStateWithLifecycle()
         val temperature by hub.temperature.collectAsStateWithLifecycle()
         val view by hub.assistant.collectAsStateWithLifecycle()
+        val island by hub.island.collectAsStateWithLifecycle()
+        val hasIsland by hub.showsIsland.collectAsStateWithLifecycle()
         val installed by apps.all.collectAsStateWithLifecycle()
         val options by settings.getFlow().collectAsStateWithLifecycle(null)
         val now by rememberTime()
-        val battery by remember { battery() }.collectAsState(null)
+        val battery by remember { batteries() }.collectAsState(null)
         val wallpaper = rememberWallpaper()
-        val cover = rememberCover()
+        val cover = rememberCover(hub, state.media)
+        val shownApps = rememberApps(state, installed, options?.apps)
 
         LaunchedEffect(view.phase) {
             // a film or the night stays dark, there only the assistant shines
             if (view.phase != AssistantPhase.HIDDEN && look != HubLook.DARK) touchedAt = SystemClock.elapsedRealtime()
         }
+        val isRinging = island.timer?.isRinging == true
+        LaunchedEffect(isRinging) { if (isRinging) touchedAt = SystemClock.elapsedRealtime() }
         LaunchedEffect(touchedAt, now, state.isBusy, options?.isDarkAtNight) {
             while (true) {
                 val idle = (SystemClock.elapsedRealtime() - touchedAt).milliseconds
@@ -200,40 +167,43 @@ class HubActivity : ComponentActivity() {
             }
         }
         val isFaint = look == HubLook.DARK && view.phase == AssistantPhase.HIDDEN
-        val staysOn = options?.staysOn ?: true && battery.let { it == null || it.isCharging || it.level > EMPTY }
+        val staysOn = options?.staysOn ?: true && battery?.canStayOn ?: true
         LaunchedEffect(isFaint, staysOn) { setScreen(isFaint, staysOn) }
-        LaunchedEffect(look) {
-            showBars(look == HubLook.NORMAL)
-            hub.isDark.value = look == HubLook.DARK
+        LaunchedEffect(look, hasIsland) { showBars(look == HubLook.NORMAL, hasIsland) }
+        LifecycleResumeEffect(look) {
+            hub.show(this@HubActivity, look)
+            onPauseOrDispose { hub.show(this@HubActivity, null) }
         }
 
-        val shown = state.copy(batteries = listOfNotNull(battery?.let(::thisPhone)) + state.batteries)
-        val links = remember(state.links) { state.links.map { HubApp(LINK + it.url, it.name, makeLinkIcon()) } }
-        // an app with the same name does it better
-        val all = links.filter { link -> installed.none { it.label.equals(link.label, ignoreCase = true) } } + installed
-        val keys = appsForHome(all.map { it.key to it.label }, options?.apps, state.apps)
-        val onHome = keys.mapNotNull { key -> all.find { it.key == key } }
         BackHandler(enabled = sheet.isAnyOpen || isHomeApp()) { sheet.back() }
 
         val insets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).asPaddingValues()
-        AssistantDrop(view, { hub.level }, camera = rememberCamera()) {
+        val camera = rememberCamera()
+        AssistantDrop(view, { hub.level }, camera = camera, rest = if (hasIsland) ISLAND_AT_REST else null) {
             HubScreen(
-                state = shown,
+                state = state.withPhone(battery, this),
                 time = now.toHubTime(temperature),
                 wallpaper = wallpaper,
-                cover = cover?.takeIf { it.first == state.media?.cover }?.second,
-                apps = onHome,
-                allApps = all,
+                cover = cover,
+                apps = shownApps.onHome,
+                allApps = shownApps.all,
                 options = rememberOptions(options ?: HubSettings()),
-                host = remember { Host() }.also { it.onHome = keys },
+                host = host.also { it.onHome = shownApps.onHome.map { app -> app.key } },
                 look = look,
                 insets = insets,
                 shift = placeAt(now.hour * 60 + now.minute),
                 turnsPages = options?.turnsPages ?: true,
+                hasIsland = hasIsland,
                 sheet = sheet
+            )
+            if (hasIsland && (look != HubLook.DARK || island.timer != null)) HubIsland(
+                island, cover, camera = camera, actions = host, isFaint = look == HubLook.DARK,
+                isCovered = view.phase != AssistantPhase.HIDDEN
             )
         }
     }
+
+    private val host by lazy { Host() }
 
     private inner class Host : HubHost, HubActions by hub {
         var onHome = emptyList<String>()
@@ -256,6 +226,15 @@ class HubActivity : ComponentActivity() {
             val new = if (isOnHome) onHome + app.key else onHome - app.key
             change { copy(apps = new) }
         }
+
+        /** There is no official way, but launchers have always done it like this. */
+        @SuppressLint("PrivateApi", "WrongConstant")
+        override fun notifications() {
+            runCatching {
+                Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel")
+                    .invoke(getSystemService("statusbar"))
+            }.onFailure { Timber.w(it, "Can't open the notifications") }
+        }
     }
 
     private fun change(how: HubSettings.() -> HubSettings) {
@@ -269,6 +248,12 @@ class HubActivity : ComponentActivity() {
             listOf(
                 HubOption("Keep the screen on", "It only gets darker when nobody is near", now.staysOn) {
                     change { copy(staysOn = !staysOn) }
+                },
+                HubOption("Always-on display", "Thin lines on black when you turn the screen off", now.isAlwaysOn) {
+                    change { copy(isAlwaysOn = !isAlwaysOn) }
+                },
+                HubOption("Dynamic island", "Songs, timers and the charger around the camera", now.showsIsland) {
+                    change { copy(showsIsland = !showsIsland) }
                 },
                 HubOption("Night clock", "Only a faint clock from 23:00 to 7:00", now.isDarkAtNight) {
                     change { copy(isDarkAtNight = !isDarkAtNight) }
@@ -286,15 +271,6 @@ class HubActivity : ComponentActivity() {
                     startActivity(Intent(this, MainActivity::class.java))
                 }
             )
-        }
-    }
-
-    @Composable
-    private fun rememberTime() = produceState(LocalDateTime.now()) {
-        while (true) {
-            value = LocalDateTime.now()
-            val next = value.plusMinutes(1).withSecond(0).withNano(0)
-            delay(Duration.between(value, next).toMillis().coerceAtLeast(1) + 20)
         }
     }
 
@@ -320,49 +296,6 @@ class HubActivity : ComponentActivity() {
         }.onFailure { Timber.w(it, "Can't change the wallpaper") }
     }
 
-    @Composable
-    private fun rememberCover(): Pair<String, ImageBitmap>? {
-        val picture by hub.cover.collectAsStateWithLifecycle()
-        return produceState<Pair<String, ImageBitmap>?>(null, picture) {
-            value = withContext(Dispatchers.Default) {
-                picture?.let { new ->
-                    android.graphics.BitmapFactory.decodeByteArray(new.data, 0, new.data.size)
-                        ?.let { new.name to it.asImageBitmap() }
-                }
-            }
-        }.value
-    }
-
-    /** Where the camera looks through the screen, the assistant comes out of it. */
-    @Composable
-    private fun rememberCamera(): DpOffset? {
-        val density = LocalDensity.current
-        return remember { cameraOf(windowManager.defaultDisplayCutout()) }?.let {
-            with(density) { DpOffset(it.x.toDp(), it.y.toDp()) }
-        }
-    }
-
-    private fun battery() = callbackFlow {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
-                val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / scale
-                trySend(Battery(level, intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0))
-            }
-        }
-        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        ContextCompat.registerReceiver(this@HubActivity, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        awaitClose { unregisterReceiver(receiver) }
-    }.distinctUntilChanged()
-
-    private fun thisPhone(battery: Battery) = HubBattery(
-        id = "",
-        name = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL,
-        art = "android",
-        level = battery.level,
-        isCharging = battery.isCharging
-    )
-
     private fun setScreen(isFaint: Boolean, staysOn: Boolean) {
         if (staysOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -371,17 +304,12 @@ class HubActivity : ComponentActivity() {
         }
     }
 
-    private fun showBars(isShown: Boolean) = WindowCompat.getInsetsController(window, window.decorView).run {
+    /** The status bar takes all touches where the island is, so there is only one of them. */
+    private fun showBars(isShown: Boolean, hasIsland: Boolean) = WindowCompat.getInsetsController(window, window.decorView).run {
         systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         isAppearanceLightStatusBars = false
         isAppearanceLightNavigationBars = false
-        if (isShown) show(WindowInsetsCompat.Type.systemBars()) else hide(WindowInsetsCompat.Type.systemBars())
+        if (isShown) show(WindowInsetsCompat.Type.navigationBars()) else hide(WindowInsetsCompat.Type.navigationBars())
+        if (isShown && !hasIsland) show(WindowInsetsCompat.Type.statusBars()) else hide(WindowInsetsCompat.Type.statusBars())
     }
 }
-
-internal fun LocalDateTime.toHubTime(temperature: String) = HubTime(
-    time = format(DateTimeFormatter.ofPattern("H:mm")),
-    date = listOf(format(DateTimeFormatter.ofPattern("EEEE, MMMM d", language)), temperature)
-        .filter { it.isNotEmpty() }.joinToString("  ·  "),
-    letters = (6L downTo 0L).map { minusDays(it).dayOfWeek.getDisplayName(TextStyle.NARROW, language) }
-)

@@ -3,6 +3,7 @@ package com.example.ava.hub
 import android.content.Context
 import com.example.ava.esphome.voiceassistant.VoiceAssistant
 import com.example.ava.hub.ui.HubActions
+import com.example.ava.hub.ui.HubLook
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,12 +13,14 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -26,7 +29,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.milliseconds
@@ -45,11 +47,13 @@ private val KEEPS_EVERY = 1.minutes
  * see [HubLink], and with Home Assistant, see [HomeStates].
  */
 @Singleton
-class Hub @Inject constructor(@ApplicationContext private val context: Context) : HubActions {
+class Hub @Inject constructor(
+    @ApplicationContext private val context: Context, settings: HubSettingsStore
+) : HubActions {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val store = HubStore(File(context.filesDir, "hub"))
     private val link = HubLink(scope, greeting = { listOf(hello(), shown()) }, onMessage = store::receive)
-    private val isStarted = AtomicBoolean()
+    private val isStarted = MutableStateFlow(false)
     private val pressed = MutableStateFlow<Map<String, HubThing>>(emptyMap())
     private val shines = Channel<HubThing>(1, BufferOverflow.DROP_OLDEST)
     private val voiceAssistant = MutableStateFlow<VoiceAssistant?>(null)
@@ -59,12 +63,14 @@ class Hub @Inject constructor(@ApplicationContext private val context: Context) 
     val wallpaper = store.wallpaper
     val cover = store.cover
 
-    /** Whether the home screen is what the user looks at. */
-    val isInFront = MutableStateFlow(false)
+    private val screens = LinkedHashMap<Any, HubLook>()
+    private val _look = MutableStateFlow<HubLook?>(null)
 
-    /** Only a faint clock is on, so the computer needn't measure anything. */
-    val isDark = MutableStateFlow(false)
-    private val isSeen = combine(isInFront, isDark) { isInFront, isDark -> isInFront && !isDark }
+    /** How the home screen looks right now, null while the user looks at something else. */
+    val look = _look.asStateFlow()
+
+    /** Whether there is an island around the camera, also above other apps. */
+    val showsIsland = combine(settings.showsIsland, isStarted) { isWanted, isStarted -> isWanted && isStarted }
         .stateIn(scope, SharingStarted.Eagerly, false)
 
     val state = combine(store.state, link.isConnected, home.values, pressed) { state, isPcOn, values, pressed ->
@@ -77,12 +83,19 @@ class Hub @Inject constructor(@ApplicationContext private val context: Context) 
     val assistant = voiceAssistant.flatMapLatest { it?.views() ?: flowOf(AssistantView()) }
         .stateIn(scope, SharingStarted.Eagerly, AssistantView())
 
+    val island = combine(
+        voiceAssistant.flatMapLatest { it?.allTimers ?: flowOf(emptyList()) }.map { it.firstOrNull()?.forIsland() },
+        state.map { if (it.isBusy) null else it.media }.distinctUntilChanged().whilePlayed(),
+        context.batteries().notices().onStart { emit(null) },
+        voiceAssistant.flatMapLatest { it?.voiceInput?.muted ?: flowOf(false) }, ::Island
+    ).stateIn(scope, SharingStarted.WhileSubscribed(5000), Island())
+
     /** How loud somebody speaks to the assistant, from 0 to 1. */
     val level get() = voiceAssistant.value?.level ?: 0f
 
     /** Called when the home screen is opened. Nothing listens on the network before that. */
     fun start() {
-        if (isStarted.getAndSet(true)) return
+        if (!isStarted.compareAndSet(expect = false, update = true)) return
         scope.launch(Dispatchers.IO) {
             store.load()
             link.start()
@@ -91,13 +104,23 @@ class Hub @Inject constructor(@ApplicationContext private val context: Context) 
                 store.save()
             }
         }
-        scope.launch { isSeen.drop(1).collect { link.send(shown()) } }
+        scope.launch {
+            combine(look, showsIsland) { _, _ -> shown() }.distinctUntilChanged().drop(1).collect { link.send(it) }
+        }
         scope.launch {
             for (thing in shines) {
                 tell(thing)
                 delay(SHINES_EVERY)
             }
         }
+    }
+
+    /** Every screen of it tells how it looks, or null when it goes away. */
+    @Synchronized
+    fun show(screen: Any, look: HubLook?) {
+        screens.remove(screen)
+        if (look != null) screens[screen] = look
+        _look.value = screens.values.lastOrNull()
     }
 
     fun use(assistant: VoiceAssistant?) {
@@ -141,6 +164,14 @@ class Hub @Inject constructor(@ApplicationContext private val context: Context) 
         link.send(buildJsonObject { put("do", what) })
     }
 
+    override fun talk() {
+        voiceAssistant.value?.wakeAssistant()
+    }
+
+    override fun stopRinging() {
+        voiceAssistant.value?.stopTimer()
+    }
+
     private fun press(thing: HubThing) {
         pressed.update { it + (thing.id to thing) }
         scope.launch {
@@ -160,7 +191,13 @@ class Hub @Inject constructor(@ApplicationContext private val context: Context) 
         }
     }
 
-    private fun shown() = buildJsonObject { put("shown", isSeen.value) }
+    /** The computer only measures what somebody can see, and rarely for the always-on display. */
+    private fun shown() = buildJsonObject {
+        val now = look.value
+        put("shown", now != null && now != HubLook.DARK)
+        put("calm", now == HubLook.OUTLINE)
+        put("island", showsIsland.value && now != HubLook.DARK)
+    }
 }
 
 /** What is still true when the computer is off. */

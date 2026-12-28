@@ -78,7 +78,11 @@ import kotlin.math.abs
 import kotlin.time.Duration.Companion.seconds
 
 @Immutable
-class HubApp(val key: String, val label: String, val icon: ImageBitmap)
+class HubApp(
+    val key: String, val label: String, val icon: ImageBitmap,
+    /** Its icon in a single colour, if it has one. */
+    val sign: ImageBitmap? = null
+)
 
 /** The wallpaper as large as the screen, and its numbers for the glass. */
 class HubWallpaper(val image: ImageBitmap, val pixels: Pixels, val toImage: (Pixels) -> ImageBitmap)
@@ -90,8 +94,8 @@ data class HubTime(
     val letters: List<String>
 )
 
-/** NORMAL, a little darker while nobody is near, or only a faint clock. */
-enum class HubLook { NORMAL, DIM, DARK }
+/** NORMAL, a little darker while nobody is near, the thin lines of the always-on display, or only a faint clock. */
+enum class HubLook { NORMAL, DIM, OUTLINE, DARK }
 
 /** A line in the menu of the home screen. [isOn] is null for something that opens. */
 class HubOption(val title: String, val note: String, val isOn: Boolean?, val onClick: () -> Unit)
@@ -100,6 +104,7 @@ interface HubHost : HubActions {
     fun launch(app: HubApp) {}
     fun about(app: HubApp) {}
     fun place(app: HubApp, isOnHome: Boolean) {}
+    fun notifications() {}
 }
 
 private val PAGE_STAYS = 14.seconds
@@ -122,33 +127,18 @@ fun HubScreen(
     shift: Offset = Offset.Zero,
     firstPage: Int = 0,
     turnsPages: Boolean = true,
+    hasIsland: Boolean = false,
     sheet: HubSheet = remember { HubSheet() }
 ) = BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-    val point = ((maxWidth - 32.dp) / WIDGET_WIDTH).coerceAtMost(1.3.dp)
+    val places = HubPlaces(maxWidth, maxHeight, insets, apps.size, hasIsland)
+    val point = places.point
+    val left = places.left
+    val areaWidth = places.areaWidth
+    val areaHeight = places.areaHeight
+    val firstTop = places.firstTop
+    val rows = places.rows
+    val dockCount = places.dockCount
     val density = LocalDensity.current
-    val areaWidth = point * WIDGET_WIDTH
-    val areaHeight = point * WIDGET_HEIGHT
-    val left = (maxWidth - areaWidth) / 2
-    val gap = point * 12
-    val top = insets.calculateTopPadding() + point * 6
-    val bottom = maxHeight - maxOf(insets.calculateBottomPadding() + point * 4, point * 14)
-    val dockHeight = point * 84
-    val cellHeight = point * 82
-
-    // what is left over is shared between the parts
-    val headerHeight = point * 108
-    val fixed = headerHeight + areaHeight * 2 + gap + point * 14
-    val dockCount = if (apps.size >= 9) 5 else if (apps.size >= 6) 4 else 0
-    val room = bottom - top - fixed - if (dockCount > 0) dockHeight else 0.dp
-    val rows = (room / (cellHeight + point * 6)).toInt().coerceIn(1, 4)
-        .coerceAtMost((apps.size - dockCount + 3) / 4).coerceAtLeast(1)
-    val spare = ((room - cellHeight * rows) / (rows + 3)).coerceIn(point * 2, point * 26)
-
-    val firstTop = top + headerHeight + spare
-    val secondTop = firstTop + areaHeight + gap
-    val dotsTop = secondTop + areaHeight + point * 9
-    val appsTop = dotsTop + point * 5 + spare
-    val dockTop = bottom - dockHeight
 
     var touched by remember { mutableStateOf(0) }
     val current by rememberUpdatedState(host)
@@ -179,8 +169,10 @@ fun HubScreen(
                 .pointerInput(Unit) {
                     var way = 0f
                     detectVerticalDragGestures(onDragStart = { way = 0f }) { _, by ->
+                        val before = way
                         way += by
                         if (way < -70.dp.toPx()) sheet.areAppsOpen = true
+                        if (before < 70.dp.toPx() && way >= 70.dp.toPx()) current.notifications()
                     }
                 }
         ) {
@@ -194,10 +186,10 @@ fun HubScreen(
                     )
                 )
             }
-            Clock(time, Modifier.offset(y = top).fillMaxWidth().height(headerHeight))
+            Clock(time, Modifier.offset(y = places.top).fillMaxWidth().height(places.headerHeight))
 
             val radius = with(density) { (point * WIDGET_RADIUS).toPx() }
-            for (y in listOf(firstTop, secondTop)) Box(Modifier.offset(left, y)) {
+            for (y in listOf(firstTop, places.secondTop)) Box(Modifier.offset(left, y)) {
                 Glass(rememberGlass(wallpaper, left, y, areaWidth, areaHeight, radius, point), areaWidth, areaHeight, radius) {}
             }
             val pages = state.widgets.chunked(2)
@@ -213,7 +205,7 @@ fun HubScreen(
                     }
                 }
                 HorizontalPager(
-                    pager, Modifier.offset(y = firstTop).fillMaxWidth().height(areaHeight * 2 + gap),
+                    pager, Modifier.offset(y = firstTop).fillMaxWidth().height(areaHeight * 2 + places.gap),
                     beyondViewportPageCount = 0
                 ) { page ->
                     Box(
@@ -223,23 +215,23 @@ fun HubScreen(
                         }
                     ) {
                         pages[page % pages.size].forEachIndexed { i, kind ->
-                            Box(Modifier.offset(left, (areaHeight + gap) * i).size(areaWidth, areaHeight)) {
+                            Box(Modifier.offset(left, (areaHeight + places.gap) * i).size(areaWidth, areaHeight)) {
                                 HubWidget(kind, state, time.letters, cover, host) { sheet.light = it }
                             }
                         }
                     }
                 }
-                Dots(pages.size, pager.currentPage % pages.size, Modifier.offset(y = dotsTop).fillMaxWidth())
+                Dots(pages.size, pager.currentPage % pages.size, Modifier.offset(y = places.dotsTop).fillMaxWidth())
             }
 
             val grid = apps.dropLast(dockCount).chunked(rows * 4)
             val appPager = rememberPagerState { grid.size }
             HorizontalPager(
-                appPager, Modifier.offset(y = appsTop).fillMaxWidth().height((cellHeight + spare) * rows)
+                appPager, Modifier.offset(y = places.appsTop).fillMaxWidth().height((places.cellHeight + places.spare) * rows)
             ) { page ->
                 Column(Modifier.fillMaxSize().padding(horizontal = left - point * 4)) {
                     for (row in grid[page].chunked(4)) {
-                        Row(Modifier.fillMaxWidth().height(cellHeight + spare)) {
+                        Row(Modifier.fillMaxWidth().height(places.cellHeight + places.spare)) {
                             for (app in row) AppCell(app, 60f, Modifier.weight(1f), true, { sheet.app = it }) { current.launch(it) }
                             repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
@@ -248,8 +240,8 @@ fun HubScreen(
             }
             if (dockCount > 0) {
                 val dockRadius = with(density) { (point * 31).toPx() }
-                Box(Modifier.offset(left, dockTop)) {
-                    Glass(rememberGlass(wallpaper, left, dockTop, areaWidth, dockHeight, dockRadius, point), areaWidth, dockHeight, dockRadius) {
+                Box(Modifier.offset(left, places.dockTop)) {
+                    Glass(rememberGlass(wallpaper, left, places.dockTop, areaWidth, places.dockHeight, dockRadius, point), areaWidth, places.dockHeight, dockRadius) {
                         Row(
                             Modifier.fillMaxSize().padding(horizontal = point * 6),
                             verticalAlignment = Alignment.CenterVertically
@@ -358,10 +350,11 @@ private fun rememberGlass(
 }
 
 @Composable
-private fun Clock(time: HubTime, modifier: Modifier) {
+internal fun Clock(time: HubTime, modifier: Modifier) {
     val measurer = rememberTextMeasurer()
     val fonts = LocalHubFonts.current
     val point = LocalPoint.current
+    val isOutline = LocalIsOutline.current
     Canvas(modifier) {
         val k = point.toPx()
         val date = measurer.measure(
@@ -378,7 +371,7 @@ private fun Clock(time: HubTime, modifier: Modifier) {
         val digits = measurer.measure(time.time, style)
         // the middle of the digits, whatever the font leaves around them
         val at = Offset((size.width - digits.size.width) / 2, 101 * k - digits.firstBaseline)
-        drawText(
+        if (!isOutline) drawText(
             digits, Brush.verticalGradient(
                 0f to Color.White.copy(alpha = 0.97f), 1f to Color(0xFFDDE2EA).copy(alpha = 0.80f),
                 startY = at.y + 26 * k, endY = at.y + 104 * k
@@ -389,9 +382,10 @@ private fun Clock(time: HubTime, modifier: Modifier) {
         // the bright line where glass catches the light from above
         drawText(
             digits, Brush.verticalGradient(
-                0f to Color.White, 0.5f to Color.White.copy(alpha = 0.25f), 1f to Color.White.copy(alpha = 0.9f),
+                0f to Color.White, 0.5f to Color.White.copy(alpha = if (isOutline) 0.75f else 0.25f),
+                1f to Color.White.copy(alpha = 0.9f),
                 startY = at.y + 26 * k, endY = at.y + 104 * k
-            ), at, shadow = Shadow.None, drawStyle = Stroke(1.1f * k)
+            ), at, shadow = Shadow.None, drawStyle = Stroke((if (isOutline) 1.5f else 1.1f) * k)
         )
     }
 }
@@ -516,7 +510,7 @@ private fun AllApps(
 
 /** At night and while a film runs: black, with a faint clock that wanders a little. */
 @Composable
-private fun DarkClock(time: HubTime, shift: Offset) {
+internal fun DarkClock(time: HubTime, shift: Offset) {
     Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
         Column(
             Modifier.graphicsLayer {

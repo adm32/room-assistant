@@ -13,14 +13,18 @@ import android.graphics.Shader
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.view.Display
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
 import androidx.core.graphics.scale
+import com.example.ava.hub.ui.HubApp
 import com.example.ava.hub.ui.HubWallpaper
 import com.example.ava.hub.ui.Pixels
+import com.example.ava.hub.ui.makeLines
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -55,6 +59,26 @@ internal fun Drawable.toAppIcon(size: Int = ICON_SIZE): ImageBitmap {
         drawFlatIcon(canvas, picture)
     }
     return bitmap.asImageBitmap()
+}
+
+/** The icon in a single colour: what the app has for that, or else the lines in its icon. */
+internal fun Drawable.toAppSign(icon: ImageBitmap): ImageBitmap {
+    val sign = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && this is AdaptiveIconDrawable) monochrome else null
+    if (sign == null) return icon.toLines()
+    val size = icon.width
+    val outside = ((ADAPTIVE_SCALE - 1) / 2 * size).roundToInt()
+    val bitmap = createBitmap(size, size, Bitmap.Config.ALPHA_8)
+    sign.setBounds(-outside, -outside, size + outside, size + outside)
+    sign.draw(Canvas(bitmap))
+    return bitmap.asImageBitmap()
+}
+
+internal fun HubApp.withLines() = HubApp(key, label, icon, icon.toLines())
+
+private fun ImageBitmap.toLines(): ImageBitmap {
+    val numbers = IntArray(width * height)
+    asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false).getPixels(numbers, 0, width, 0, 0, width, height)
+    return makeLines(Pixels(width, height, numbers)).toImage().asAndroidBitmap().extractAlpha().asImageBitmap()
 }
 
 /** An icon with a shape of its own: a tile is made to fill the square, anything else gets a white one. */

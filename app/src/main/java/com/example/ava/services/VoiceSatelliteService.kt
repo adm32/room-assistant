@@ -13,9 +13,11 @@ import com.example.ava.esphome.Connected
 import com.example.ava.esphome.Disconnected
 import com.example.ava.esphome.EspHomeDevice
 import com.example.ava.esphome.Stopped
+import com.example.ava.hub.AlwaysOn
 import com.example.ava.hub.AssistantOverlay
 import com.example.ava.hub.Hub
 import com.example.ava.hub.HubSettingsStore
+import com.example.ava.hub.IslandOverlay
 import com.example.ava.notifications.createVoiceSatelliteServiceNotification
 import com.example.ava.notifications.createVoiceSatelliteServiceNotificationChannel
 import com.example.ava.nsd.NsdRegistration
@@ -190,7 +192,10 @@ class VoiceSatelliteService() : LifecycleService() {
     /** On the home screen, or on top of other apps. */
     private fun startShowingAssistant() {
         _voiceSatellite.onEach { hub.use(it?.voiceAssistant) }.launchIn(lifecycleScope)
+        // the assistant is above the island
+        lifecycleScope.launch { IslandOverlay(this@VoiceSatelliteService, hub, hubSettingsStore).run() }
         lifecycleScope.launch { AssistantOverlay(this@VoiceSatelliteService, hub, hubSettingsStore).run() }
+        lifecycleScope.launch { AlwaysOn(this@VoiceSatelliteService, hub, hubSettingsStore).run() }
     }
 
     private fun updateNotificationOnStateChanges() = _voiceSatellite
