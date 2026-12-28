@@ -201,7 +201,7 @@ class HomeAssistant(runs.Home):
         picture(f"{name}-answers")
         self.send(event.VOICE_ASSISTANT_TTS_END, url=f"{runs.COMPUTER}/short.wav")
         self.send(event.VOICE_ASSISTANT_RUN_END)
-        await self.wait("the end of the answer", self.finished.get(), 15)
+        await self.wait("the end of the answer", self.finished.get(), 60)  # drawing holds it up without a graphics chip
         await asyncio.sleep(SLOW)
         return is_above
 
