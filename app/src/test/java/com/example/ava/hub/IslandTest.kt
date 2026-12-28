@@ -98,7 +98,7 @@ class IslandTest {
     fun should_be_faint_in_the_dark_and_bright_in_the_sun() {
         val steps = listOf(0f, 5f, 50f, 200f, 1000f, 20_000f).map { brightnessFor(it) }
         assertEquals(steps.sorted(), steps)
-        assertEquals(FAINT, steps.first())
+        assertEquals(0.03f, steps.first())
         assertEquals(6, steps.distinct().size)
     }
 }
