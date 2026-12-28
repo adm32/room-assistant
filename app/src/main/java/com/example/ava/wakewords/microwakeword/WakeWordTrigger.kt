@@ -7,6 +7,12 @@ private const val REARM_BELOW = 0.3f
 // probability every 30 ms.
 private const val WARM_UP = 33
 
+// Whoever wasn't heard says it again. If something was nearly the wake word, a second one like it
+// within six seconds counts too, but not the end of the first one.
+private const val NEARLY = 0.15f
+private const val SECOND_CHANCE = 200
+private const val SAME_WORD = 12
+
 /**
  * Decides from the probabilities of a model when its wake word was said. Each time counts once,
  * although the probability stays high for a while.
@@ -19,6 +25,7 @@ internal class WakeWordTrigger(
     private val probabilities = ArrayDeque<Float>(windowSize)
     private var isArmed = true
     private var highest = 0f
+    private var sinceNearly = SECOND_CHANCE
 
     private var score: Float? = null
 
@@ -39,15 +46,19 @@ internal class WakeWordTrigger(
         if (probabilities.size < windowSize) return false
 
         val average = probabilities.average().toFloat()
+        if (sinceNearly < SECOND_CHANCE) sinceNearly++
         if (average < REARM_BELOW) {
+            if (isArmed && highest > cutoff - NEARLY) sinceNearly = 0
             isArmed = true
             if (highest > 0f) score = highest
             highest = 0f
             return false
         }
         highest = maxOf(highest, average)
-        if (!isArmed || average <= cutoff) return false
+        val isSecondChance = sinceNearly in SAME_WORD until SECOND_CHANCE
+        if (!isArmed || average <= if (isSecondChance) cutoff - NEARLY else cutoff) return false
         isArmed = false
+        sinceNearly = SECOND_CHANCE
         return true
     }
 }

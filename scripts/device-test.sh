@@ -165,10 +165,8 @@ PYTHON
     adb shell am start -W -n "$APP/com.example.ava.MainActivity" > /dev/null
     echo "== It installs itself again so that Android translates it"
     is_translated() { adb shell dumpsys package dexopt | grep -A3 "\[$APP\]" | grep -q 'status=speed-profile'; }
-    for _ in $(seq 45); do
-      if is_translated; then break; fi
-      sleep 2
-    done
+    wait_for_translation() { for _ in $(seq 45); do if is_translated; then break; fi; sleep 2; done; }
+    wait_for_translation
     adb shell dumpsys package dexopt | grep -A3 "\[$APP\]" | tee "$OUT/translated-itself.txt"
     is_translated
     sleep 5
@@ -183,6 +181,7 @@ PYTHON
     done
     adb shell dumpsys package "$APP" | grep -E 'versionCode|versionName'
     if adb shell dumpsys package "$APP" | grep -q 'versionCode=1 '; then echo "Not updated" && exit 1; fi
+    wait_for_translation # Android shows the new version before it is done with it
     adb shell dumpsys package dexopt | grep -A3 "\[$APP\]" | tee "$OUT/translated-update.txt"
     is_translated
     check after-update

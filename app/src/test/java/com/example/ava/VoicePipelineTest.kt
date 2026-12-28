@@ -30,7 +30,8 @@ class VoicePipelineTest {
         stateChanged: (EspHomeState) -> Unit = {},
         ended: suspend (continueConversation: Boolean) -> Unit = {},
         quietAfterCommands: Boolean = false,
-        interruptsRun: Boolean = false
+        interruptsRun: Boolean = false,
+        isFollowUp: Boolean = false
     ) = VoicePipeline(
         scope = this,
         voiceOutput = voiceOutput,
@@ -39,7 +40,8 @@ class VoicePipelineTest {
         stateChanged = stateChanged,
         ended = ended,
         quietAfterCommands = { quietAfterCommands },
-        interruptsRun = interruptsRun
+        interruptsRun = interruptsRun,
+        isFollowUp = isFollowUp
     )
 
     /** What is played when [reply] is the answer to [request], and whether the assistant listens again. */
@@ -172,6 +174,37 @@ class VoicePipelineTest {
         advanceUntilIdle()
         pipeline.handle(VoiceAssistantEvent.VOICE_ASSISTANT_RUN_END)
         assertEquals(1, ended)
+    }
+
+    /** Whether the error sound is played when Home Assistant reports [code], and how often the run ends. */
+    private suspend fun TestScope.errorSound(code: String, isFollowUp: Boolean): Pair<Boolean, Int> {
+        var isPlayed = false
+        var ended = 0
+        val pipeline = createPipeline(
+            voiceOutput = object : StubVoiceOutput() {
+                override suspend fun playErrorSound(onCompletion: () -> Unit) {
+                    isPlayed = true
+                    onCompletion()
+                }
+            },
+            ended = { ended++ },
+            isFollowUp = isFollowUp
+        )
+        pipeline.handle(VoiceAssistantEvent.VOICE_ASSISTANT_RUN_START)
+        pipeline.handleEvent(voiceAssistantEventResponse {
+            eventType = VoiceAssistantEvent.VOICE_ASSISTANT_ERROR
+            data += voiceAssistantEventData { name = "code"; value = code }
+        })
+        pipeline.handle(VoiceAssistantEvent.VOICE_ASSISTANT_RUN_END)
+        advanceUntilIdle()
+        return isPlayed to ended
+    }
+
+    @Test
+    fun should_stay_quiet_if_nothing_more_is_said_after_an_answer() = runTest {
+        assertEquals(false to 1, errorSound("stt-no-text-recognized", isFollowUp = true))
+        assertEquals(true to 1, errorSound("stt-no-text-recognized", isFollowUp = false))
+        assertEquals(true to 1, errorSound("intent-failed", isFollowUp = true))
     }
 
     @Test

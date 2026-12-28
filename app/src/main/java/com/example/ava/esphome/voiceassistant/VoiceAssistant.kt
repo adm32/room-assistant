@@ -268,7 +268,7 @@ class VoiceAssistant(
         Timber.d("Wake assistant")
         val interruptsRun = pipeline?.isRunning == true
         resetState()
-        val newPipeline = createPipeline(interruptsRun)
+        val newPipeline = createPipeline(interruptsRun, isFollowUp = isContinueConversation)
         pipeline = newPipeline
         if (isContinueConversation) {
             newPipeline.start()
@@ -288,7 +288,7 @@ class VoiceAssistant(
         }
     }
 
-    private fun createPipeline(interruptsRun: Boolean) = VoicePipeline(
+    private fun createPipeline(interruptsRun: Boolean, isFollowUp: Boolean) = VoicePipeline(
         scope = scope,
         voiceOutput = voiceOutput,
         sendMessage = { subscription.emit(it) },
@@ -303,6 +303,7 @@ class VoiceAssistant(
         ended = { onTtsFinished(it) },
         quietAfterCommands = quietAfterCommands,
         interruptsRun = interruptsRun,
+        isFollowUp = isFollowUp,
         wordsChanged = { _words.value = it }
     )
 

@@ -15,7 +15,7 @@ import threading
 import time
 from contextlib import contextmanager, suppress
 
-from aioesphomeapi import APIClient, HomeassistantServiceCall, VoiceAssistantTimerEventType
+from aioesphomeapi import APIClient, APIConnectionError, HomeassistantServiceCall, VoiceAssistantTimerEventType
 from PIL import Image, ImageDraw
 
 runs = importlib.import_module("voice-runs")
@@ -37,7 +37,7 @@ def part(name: str):
     print(f"== {name}")
     try:
         yield
-    except (Missing, OSError, SystemExit) as e:
+    except (Missing, OSError, SystemExit, APIConnectionError) as e:
         expect(f"{name}: {e or 'it took too long'}", False)
         adb("shell", "input keyevent WAKEUP")
         adb("shell", "input keyevent HOME")

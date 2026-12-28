@@ -21,6 +21,9 @@ import kotlin.time.Duration.Companion.seconds
 // Home Assistant normally answers at once. Without an answer the assistant would listen forever.
 internal val START_TIMEOUT = 10.seconds
 
+/** The errors of Home Assistant when it hears nobody speak. */
+private val SAID_NOTHING = setOf("stt-no-text-recognized", "timeout")
+
 /**
  * Tracks the state of a voice pipeline run.
  */
@@ -36,6 +39,8 @@ class VoicePipeline(
     private val quietAfterCommands: suspend () -> Boolean = { false },
     /** Whether this interrupts another run, which Home Assistant then still reports the end of. */
     private val interruptsRun: Boolean = false,
+    /** Whether it only listens in case there is more to say, so that silence is no error. */
+    private val isFollowUp: Boolean = false,
     /** Gets what was understood and the reply as soon as they are known. */
     private val wordsChanged: (SpokenWords) -> Unit = {}
 ) {
@@ -189,6 +194,10 @@ class VoicePipeline(
     }
 
     private suspend fun onError(code: String, message: String) {
+        if (isFollowUp && code in SAID_NOTHING) {
+            Timber.d("Nothing more to say")
+            return fireEnded()
+        }
         Timber.w("Voice assistant error ($code): $message")
         updateState(VoiceError(message))
         // The run ends after the sound, not when Home Assistant reports its end
