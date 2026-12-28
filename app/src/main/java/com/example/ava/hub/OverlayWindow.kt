@@ -68,7 +68,7 @@ internal class OverlayWindow(
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
-        ).apply {
+        ).beSmooth(context).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             title = this@OverlayWindow.title
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)

@@ -70,7 +70,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-private val DIM_AFTER = 2.minutes
+private val DIM_AFTER = 10.minutes
 private val DARK_AFTER = 30.seconds
 /** How the screen looks after nobody has touched it for a while. */
 internal fun lookAfter(idle: kotlin.time.Duration, hour: Int, isBusy: Boolean, isDarkAtNight: Boolean) = when {
@@ -109,8 +109,9 @@ class HubActivity : ComponentActivity() {
         wasAppOpened = true
         cancelNotListeningNotification(this)
         enableEdgeToEdge()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) window.attributes = window.attributes.apply {
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        window.attributes = window.attributes.beSmooth(this).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         // The microphone only works for a service that was started while the app is visible
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)

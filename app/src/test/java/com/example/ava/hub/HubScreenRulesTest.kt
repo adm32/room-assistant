@@ -34,7 +34,7 @@ class HubScreenRulesTest {
         assertEquals(HubLook.DARK, lookAfter(31.seconds, 6, isBusy = false, isDarkAtNight = true))
         assertEquals(HubLook.NORMAL, lookAfter(31.seconds, 7, isBusy = false, isDarkAtNight = true))
         assertEquals(HubLook.DARK, lookAfter(31.seconds, 15, isBusy = true, isDarkAtNight = false))
-        assertEquals(HubLook.DIM, lookAfter(3.minutes, 23, isBusy = false, isDarkAtNight = false))
+        assertEquals(HubLook.DIM, lookAfter(11.minutes, 23, isBusy = false, isDarkAtNight = false))
     }
 
     @Test

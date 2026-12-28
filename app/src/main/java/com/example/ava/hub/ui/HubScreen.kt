@@ -208,7 +208,7 @@ fun HubScreen(
                 }
                 HorizontalPager(
                     pager, Modifier.offset(y = firstTop).fillMaxWidth().height(areaHeight * 2 + places.gap),
-                    beyondViewportPageCount = 0
+                    beyondViewportPageCount = 1
                 ) { page ->
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
@@ -254,7 +254,7 @@ fun HubScreen(
                     }
                 }
             }
-            val dim by animateFloatAsState(if (look == HubLook.DIM) 0.42f else 0f, tween(1500))
+            val dim by animateFloatAsState(if (look == HubLook.DIM) 0.28f else 0f, tween(1500))
             if (dim > 0) Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black.copy(alpha = dim)) }
         }
 
