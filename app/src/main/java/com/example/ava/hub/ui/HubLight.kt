@@ -141,7 +141,8 @@ half4 main(float2 at) {
         color *= 1.0 - night;
     }
     // the edge catches light, most of all below
-    float rim = exp(-pow((depth - 0.75) / 0.75, 2.0));
+    float line = (depth - 0.75) / 0.75; // pow() can't take what is below zero on every chip
+    float rim = exp(-line * line);
     float low = smoothstep(-0.25, 1.0, n.y);
     color += mix(float3(0.95), near, 0.45) * (rim * (0.09 + 0.74 * low) + exp(-depth / 4.5) * low * 0.16);
     color += near * rim * (1.0 - abs(n.y)) * 0.16;

@@ -152,7 +152,8 @@ half4 main(float2 at) {
         color = float3(content.eval(at + bend * 0.90).r, content.eval(at + bend).g, content.eval(at + bend * 1.10).b);
         // light from the top left, and what leaves the glass on the other side
         float side = dot(n, float2(-0.45, -0.89));
-        float edge = exp(-pow((depth - 0.7) / 0.7, 2.0));
+        float line = (depth - 0.7) / 0.7; // pow() can't take what is below zero on every chip
+        float edge = exp(-line * line);
         light = float3(0.96, 0.98, 1.0) * edge * (0.10 + 0.62 * pow(max(side, 0.0), 1.6) + 0.42 * pow(max(-side, 0.0), 2.0));
         light += float3(0.8, 0.88, 1.0) * exp(-depth / 5.0) * (0.05 + 0.09 * abs(side));
     } else color = content.eval(at).rgb;
