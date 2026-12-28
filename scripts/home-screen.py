@@ -32,16 +32,33 @@ def picture(name: str) -> Image.Image:
     return Image.open(io.BytesIO(data)).convert("RGB")
 
 
+def look_for(text: str) -> tuple[int, int] | None:
+    subprocess.run(["adb", "shell", "uiautomator dump /sdcard/ui.xml"], capture_output=True)
+    for node in adb("shell", "cat /sdcard/ui.xml").split(">"):
+        if f'content-desc="{text}"' in node or f' text="{text}"' in node:
+            left, top, right, bottom = map(int, re.findall(r"\d+", re.search(r'bounds="([^"]+)"', node)[1]))
+            return (left + right) // 2, (top + bottom) // 2
+    return None
+
+
 def find(text: str) -> tuple[int, int]:
     for _ in range(15):
-        subprocess.run(["adb", "shell", "uiautomator dump /sdcard/ui.xml"], capture_output=True)
-        for node in adb("shell", "cat /sdcard/ui.xml").split(">"):
-            if f'content-desc="{text}"' in node or f' text="{text}"' in node:
-                left, top, right, bottom = map(int, re.findall(r"\d+", re.search(r'bounds="([^"]+)"', node)[1]))
-                return (left + right) // 2, (top + bottom) // 2
+        if place := look_for(text):
+            return place
         time.sleep(1)
     picture("missing")
     raise SystemExit(f"Not on screen: {text}")
+
+
+def close(text: str) -> None:
+    """Goes back, and waits until what was open is gone."""
+    adb("shell", "input keyevent BACK")
+    for _ in range(15):
+        if not look_for(text):
+            return
+        time.sleep(1)
+    picture("missing")
+    raise SystemExit(f"Still on screen: {text}")
 
 
 def tap(text: str) -> None:
@@ -73,7 +90,14 @@ def wallpaper(width: int, height: int) -> dict:
 class Computer:
     async def connect(self) -> dict:
         self.reader, self.writer = await asyncio.open_connection("127.0.0.1", 6055)
+        self.staying = asyncio.create_task(self.stay())
         return (await self.read())["hello"]
+
+    async def stay(self) -> None:
+        """The phone takes a computer that is silent for a minute for one that is off."""
+        while not self.writer.is_closing():
+            self.send()
+            await asyncio.sleep(20)
 
     async def read(self) -> dict:
         return json.loads(await asyncio.wait_for(self.reader.readline(), 15))
@@ -214,13 +238,11 @@ async def main() -> None:
     adb("shell", f"input swipe {x} {y} {x} {y} 900")
     find("Relax")
     picture("light")
-    adb("shell", "input keyevent BACK")
-    await asyncio.sleep(1)
+    close("Relax")
     adb("shell", "input swipe 540 330 540 330 900")
     find("Night clock")
     picture("menu")
-    adb("shell", "input keyevent BACK")
-    await asyncio.sleep(1)
+    close("Night clock")
     adb("shell", "input swipe 540 1900 540 1100 250")
     find("Search")
     picture("apps")

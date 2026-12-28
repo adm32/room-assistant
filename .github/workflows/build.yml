@@ -106,7 +106,7 @@ jobs:
   device-test:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -139,6 +139,8 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          # the usual -gpu swiftshader_indirect sometimes freezes the emulator while the home screen is drawn
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash scripts/device-test.sh ./*.apk ${{ matrix.scenario }}
       - uses: actions/upload-artifact@v5
         if: always()
