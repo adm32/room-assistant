@@ -6,11 +6,14 @@ import base64
 import importlib
 import io
 import json
+import queue
 import re
+import socket
 import subprocess
 import sys
+import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 from aioesphomeapi import APIClient, HomeassistantServiceCall, VoiceAssistantTimerEventType
 from PIL import Image, ImageDraw
@@ -34,7 +37,7 @@ def part(name: str):
     print(f"== {name}")
     try:
         yield
-    except (Missing, TimeoutError) as e:
+    except (Missing, OSError, SystemExit) as e:
         expect(f"{name}: {e or 'it took too long'}", False)
         adb("shell", "input keyevent WAKEUP")
         adb("shell", "input keyevent HOME")
@@ -123,19 +126,48 @@ def wallpaper(width: int, height: int) -> dict:
 
 
 class Computer:
-    async def connect(self) -> dict:
-        self.reader, self.writer = await asyncio.open_connection("127.0.0.1", 6055)
-        self.staying = asyncio.create_task(self.stay())
-        return (await self.read())["hello"]
+    """Has its own threads, because the phone takes a computer that is silent for a minute for one that is off,
+    and the test often waits for the emulator longer than that."""
 
-    async def stay(self) -> None:
-        """The phone takes a computer that is silent for a minute for one that is off."""
-        while not self.writer.is_closing():
-            self.send()
-            await asyncio.sleep(20)
+    async def connect(self) -> dict:
+        for _ in range(15):
+            try:
+                self.socket = socket.create_connection(("127.0.0.1", 6055), 10)
+                self.socket.settimeout(None)
+                self.messages: queue.Queue = queue.Queue()
+                threading.Thread(target=self.listen, args=(self.socket, self.messages), daemon=True).start()
+                threading.Thread(target=self.stay, args=(self.socket,), daemon=True).start()
+                return (await self.read())["hello"]
+            except OSError as e:  # like the real computer it tries again, the app may still be starting
+                print(f"The computer isn't connected yet: {e}")
+                await asyncio.sleep(2)
+        raise Missing("The phone doesn't answer the computer")
+
+    @staticmethod
+    def listen(connection: socket.socket, messages: queue.Queue) -> None:
+        with suppress(OSError, ValueError):
+            for line in connection.makefile("rb"):
+                messages.put(json.loads(line))
+        messages.put(None)
+
+    @staticmethod
+    def stay(connection: socket.socket) -> None:
+        with suppress(OSError):
+            while True:
+                connection.sendall(b"{}\n")
+                time.sleep(20)
+
+    def next_message(self) -> dict:
+        try:
+            message = self.messages.get(timeout=15)
+        except queue.Empty:
+            raise TimeoutError("The phone doesn't say anything to the computer") from None
+        if message is None:
+            raise ConnectionError("The phone closed the connection to the computer")
+        return message
 
     async def read(self) -> dict:
-        return json.loads(await asyncio.wait_for(self.reader.readline(), 15))
+        return await asyncio.to_thread(self.next_message)
 
     async def read_command(self) -> dict:
         while True:
@@ -144,7 +176,12 @@ class Computer:
                 return message
 
     def send(self, **news) -> None:
-        self.writer.write(json.dumps(news).encode() + b"\n")
+        self.socket.sendall(json.dumps(news).encode() + b"\n")
+
+    def close(self) -> None:
+        with suppress(OSError):
+            self.socket.shutdown(socket.SHUT_RDWR)
+        self.socket.close()
 
 
 STATE = {
@@ -346,7 +383,7 @@ async def main() -> None:
         await wait_for("Nothing is left above the other app", lambda: not has_overlay())
 
     with part("Without the computer"):
-        computer.writer.close()
+        computer.close()
         adb("shell", "input keyevent HOME")
         await wait_for("No island is left above the home screen", lambda: not has_overlay("Island"))
         while not home.events.empty():
@@ -363,12 +400,14 @@ async def main() -> None:
         adb("shell", f"kill -9 {old}")
         await asyncio.sleep(6)
         await wait_for("The home screen is back after a crash", lambda: is_in_front() and pid() not in ("", old))
+        new = pid()
         await asyncio.sleep(5)
         hello = await computer.connect()
         expect("It still has the wallpaper", hello["wallpaper"] == "test1")
         await asyncio.sleep(5)
         picture("after-crash")
-        computer.writer.close()
+        expect("It doesn't crash again", pid() == new)
+        computer.close()
     if wrong:
         raise SystemExit("Wrong: " + ", ".join(wrong))
 
