@@ -105,6 +105,9 @@ case $SCENARIO in
     ;;
   *)
     tap 'text="Not now"'
+    # a busy emulator can miss the tap
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+    if adb shell cat /sdcard/ui.xml | grep -q 'text="Not now"'; then tap 'text="Not now"'; fi
     ;;
 esac
 tap 'text="Settings"|content-desc="Settings"'

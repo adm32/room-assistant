@@ -85,14 +85,15 @@ def pull_up() -> None:
                  "do input motionevent $step; done")
 
 
-def is_dark(image: Image.Image, x: int, y: int) -> bool:
-    return max(image.getpixel((x, y))) < 90
+def hold(x: int, y: int) -> None:
+    """Holds a finger down. "input swipe" is only a short tap if drawing takes longer than the swipe."""
+    adb("shell", f"input motionevent DOWN {x} {y}; sleep 1.5; input motionevent UP {x} {y}")
 
 
-def shows_island(name: str) -> bool:
-    """Android lets a window exist that can't be seen, so this looks at the screen of a light app."""
-    image = picture(name)
-    return is_dark(image, 540, 62) and not is_dark(image, 20, 300)
+def shows_island(image: Image.Image) -> bool:
+    """Android lets a window exist that can't be seen, so this looks if it is darker there than the app is."""
+    here, app = max(image.getpixel((540, 62))), max(image.getpixel((20, 300)))
+    return app > 20 and here < app / 2
 
 
 def tap(text: str) -> None:
@@ -190,7 +191,7 @@ class HomeAssistant(runs.Home):
         self.send(event.VOICE_ASSISTANT_STT_START)
         await asyncio.sleep(SLOW)
         image = picture(f"{name}-listens")
-        is_above = has_overlay() and is_dark(image, 540, 62) and not is_dark(image, 20, 300)
+        is_above = has_overlay() and shows_island(image)
         self.send(event.VOICE_ASSISTANT_STT_VAD_END)
         self.send(event.VOICE_ASSISTANT_STT_END, text="What is the capital of Hungary?")
         await asyncio.sleep(SLOW)
@@ -236,6 +237,8 @@ async def wait_for(what: str, check) -> None:
 
 
 async def main() -> None:
+    # otherwise Android explains how to leave an app without bars, on top of the always-on display
+    adb("shell", "settings put secure immersive_mode_confirmations confirmed")
     adb("shell", "input keyevent HOME")
     await asyncio.sleep(10)
     expect("The home button opens the home screen", is_in_front())
@@ -269,12 +272,11 @@ async def main() -> None:
     expect(f"Nothing is drawn while nothing changes ({drawn} frames in 15 seconds)", drawn < 12)
 
     with part("What opens"):
-        x, y = find("Strip")
-        adb("shell", f"input swipe {x} {y} {x} {y} 900")
+        hold(*find("Strip"))
         find("Relax")
         picture("light")
         close("Relax")
-        adb("shell", "input swipe 540 330 540 330 900")
+        hold(540, 330)
         find("Night clock")
         picture("menu")
         close("Night clock")
@@ -294,7 +296,8 @@ async def main() -> None:
         await asyncio.sleep(SLOW)
         picture("island")
         tap("Island")
-        tap("pause")
+        await asyncio.sleep(2)
+        adb("shell", "input tap 540 319")  # looking for the button takes longer than the island stays open
         command = await computer.read_command()
         expect("The computer pauses the song", command == {"do": "pause"})
         picture("island-song")
@@ -332,13 +335,13 @@ async def main() -> None:
         adb("shell", OPEN_CLOCK)
         await wait_for("Another app is open", lambda: not is_in_front())
         computer.send(media=STATE["media"])
-        await wait_for("The island is above the other app", lambda: shows_island("app-island"))
+        await wait_for("The island is above the other app", lambda: shows_island(picture("app-island")))
         adb("shell", "am start -a android.media.action.STILL_IMAGE_CAMERA")
         await asyncio.sleep(8)
         top = picture("app-fills-screen").crop((250, 20, 900, 110))
         expect("The island hides while an app fills the screen", max(high for _, high in top.getextrema()) < 90)
         adb("shell", OPEN_CLOCK)
-        await wait_for("The island is there again", lambda: shows_island("app-island-again"))
+        await wait_for("The island is there again", lambda: shows_island(picture("app-island-again")))
         expect("The assistant is above the other app", await home.talk("app"))
         await wait_for("Nothing is left above the other app", lambda: not has_overlay())
 
