@@ -180,7 +180,12 @@ PYTHON
     ;;
   hub)
     adb shell pm enable "$APP/com.example.ava.hub.HomeAlias"
-    adb shell cmd role add-role-holder android.app.role.HOME "$APP"
+    # it gives up after five seconds, which can be too short for an emulator that has just started
+    for _ in 1 2 3 4 5; do
+      adb shell cmd role add-role-holder android.app.role.HOME "$APP" || true
+      sleep 3
+      if adb shell cmd role get-role-holders android.app.role.HOME | grep -q "$APP"; then break; fi
+    done
     python3 scripts/home-screen.py
     check after-crash --killed
     ;;

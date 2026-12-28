@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 
 from aioesphomeapi import APIClient, HomeassistantServiceCall, VoiceAssistantTimerEventType
 from PIL import Image, ImageDraw
@@ -19,6 +20,23 @@ APP = "io.github.adm32.roomassistant"
 LAMP = "light.strip"
 SLOW = 4  # seconds until the emulator, which has no graphics chip, has drawn something new
 wrong: list[str] = []
+
+
+class Missing(Exception):
+    pass
+
+
+@contextmanager
+def part(name: str):
+    """If something goes wrong, the next part still runs, from the home screen."""
+    print(f"== {name}")
+    try:
+        yield
+    except (Missing, TimeoutError) as e:
+        expect(f"{name}: {e or 'it took too long'}", False)
+        adb("shell", "input keyevent WAKEUP")
+        adb("shell", "input keyevent HOME")
+        time.sleep(SLOW)
 
 
 def adb(*command: str) -> str:
@@ -46,8 +64,7 @@ def find(text: str) -> tuple[int, int]:
         if place := look_for(text):
             return place
         time.sleep(1)
-    picture("missing")
-    raise SystemExit(f"Not on screen: {text}")
+    raise Missing(f"Not on screen: {text}")
 
 
 def close(text: str) -> None:
@@ -57,8 +74,13 @@ def close(text: str) -> None:
         if not look_for(text):
             return
         time.sleep(1)
-    picture("missing")
-    raise SystemExit(f"Still on screen: {text}")
+    raise Missing(f"Still on screen: {text}")
+
+
+def pull_up() -> None:
+    """Moves a finger up. "input swipe" sends no movement at all if drawing takes longer than the swipe."""
+    adb("shell", "for step in 'DOWN 540 1900' 'MOVE 540 1700' 'MOVE 540 1400' 'MOVE 540 1100' 'UP 540 1100'; "
+                 "do input motionevent $step; done")
 
 
 def tap(text: str) -> None:
@@ -234,99 +256,103 @@ async def main() -> None:
     drawn = int(re.search(r"Total frames rendered: (\d+)", adb("shell", "dumpsys", "gfxinfo", APP))[1])
     expect(f"Nothing is drawn while nothing changes ({drawn} frames in 15 seconds)", drawn < 12)
 
-    x, y = find("Strip")
-    adb("shell", f"input swipe {x} {y} {x} {y} 900")
-    find("Relax")
-    picture("light")
-    close("Relax")
-    adb("shell", "input swipe 540 330 540 330 900")
-    find("Night clock")
-    picture("menu")
-    close("Night clock")
-    adb("shell", "input swipe 540 1900 540 1100 250")
-    find("Search")
-    picture("apps")
-    adb("shell", "input keyevent HOME")
-    await asyncio.sleep(2)
-    await home.talk("home")
+    with part("What opens"):
+        x, y = find("Strip")
+        adb("shell", f"input swipe {x} {y} {x} {y} 900")
+        find("Relax")
+        picture("light")
+        close("Relax")
+        adb("shell", "input swipe 540 330 540 330 900")
+        find("Night clock")
+        picture("menu")
+        close("Night clock")
+    with part("All apps"):
+        pull_up()
+        find("Search")
+        picture("apps")
+        adb("shell", "input keyevent HOME")
+        await asyncio.sleep(2)
 
-    print("== The island")
-    timer = VoiceAssistantTimerEventType.VOICE_ASSISTANT_TIMER_STARTED
-    home.client.send_voice_assistant_timer_event(timer, "1", "Tea", 420, 400, True)
-    await asyncio.sleep(SLOW)
-    picture("island")
-    tap("Island")
-    tap("pause")
-    command = await computer.read_command()
-    expect("The computer pauses the song", command == {"do": "pause"})
-    picture("island-song")
-    await asyncio.sleep(9)
-    tap("Timer")
-    await asyncio.sleep(2)
-    picture("island-timer")
+    with part("The assistant"):
+        await home.talk("home")
 
-    print("== Songs of this phone")
-    adb("shell", f"cmd notification allow_listener {APP}/com.example.ava.hub.SongListener")
-    await wait_for("The app may see what plays on this phone", lambda: "ServiceRecord" in adb(
-        "shell", "dumpsys", "activity", "services", f"{APP}/com.example.ava.hub.SongListener"))
-    await asyncio.sleep(2)
-    expect("The home screen goes on", is_in_front())
+    with part("The island"):
+        timer = VoiceAssistantTimerEventType.VOICE_ASSISTANT_TIMER_STARTED
+        home.client.send_voice_assistant_timer_event(timer, "1", "Tea", 420, 400, True)
+        await asyncio.sleep(SLOW)
+        picture("island")
+        tap("Island")
+        tap("pause")
+        command = await computer.read_command()
+        expect("The computer pauses the song", command == {"do": "pause"})
+        picture("island-song")
+        await asyncio.sleep(9)
+        tap("Timer")
+        await asyncio.sleep(2)
+        picture("island-timer")
 
-    print("== Always-on display")
-    adb("shell", "input keyevent POWER")
-    await wait_for("The home screen stays as lines when the screen is turned off", lambda: "AlwaysOn" in resumed() and is_awake())
-    await asyncio.sleep(SLOW)
-    picture("always-on")
-    await home.talk("always-on")
-    adb("shell", "input keyevent POWER")
-    await wait_for("The power button shows everything again", lambda: is_in_front() and is_awake())
-    await asyncio.sleep(3)
-    expect("And it stays like that", is_in_front() and is_awake())
-    adb("shell", "input keyevent POWER")
-    await wait_for("The lines are back", lambda: "AlwaysOn" in resumed() and is_awake())
-    await asyncio.sleep(SLOW)
-    adb("shell", "input tap 540 1200")
-    await wait_for("A tap shows everything again", lambda: is_in_front() and is_awake())
+    with part("Songs of this phone"):
+        adb("shell", f"cmd notification allow_listener {APP}/com.example.ava.hub.SongListener")
+        await wait_for("The app may see what plays on this phone", lambda: "ServiceRecord" in adb(
+            "shell", "dumpsys", "activity", "services", f"{APP}/com.example.ava.hub.SongListener"))
+        await asyncio.sleep(2)
+        expect("The home screen goes on", is_in_front())
 
-    print("== Above another app")
-    adb("shell", "am start -a android.settings.SETTINGS")
-    await wait_for("Another app is open", lambda: not is_in_front())
-    computer.send(media=STATE["media"])
-    await wait_for("The island is above the other app", lambda: has_overlay("Island"))
-    await asyncio.sleep(2)
-    picture("app-island")
-    adb("shell", "am start -a android.media.action.STILL_IMAGE_CAMERA")
-    await asyncio.sleep(8)
-    picture("app-fills-screen")
-    adb("shell", "am start -a android.settings.SETTINGS")
-    await asyncio.sleep(3)
-    expect("The assistant is above the other app", await home.talk("app"))
-    await wait_for("Nothing is left above the other app", lambda: not has_overlay())
+    with part("Always-on display"):
+        adb("shell", "input keyevent POWER")
+        await wait_for("The home screen stays as lines when the screen is turned off", lambda: "AlwaysOn" in resumed() and is_awake())
+        await asyncio.sleep(SLOW)
+        picture("always-on")
+        await home.talk("always-on")
+        adb("shell", "input keyevent POWER")
+        await wait_for("The power button shows everything again", lambda: is_in_front() and is_awake())
+        await asyncio.sleep(3)
+        expect("And it stays like that", is_in_front() and is_awake())
+        adb("shell", "input keyevent POWER")
+        await wait_for("The lines are back", lambda: "AlwaysOn" in resumed() and is_awake())
+        await asyncio.sleep(SLOW)
+        adb("shell", "input tap 540 1200")
+        await wait_for("A tap shows everything again", lambda: is_in_front() and is_awake())
 
-    print("== Without the computer")
-    computer.writer.close()
-    adb("shell", "input keyevent HOME")
-    await wait_for("No island is left above the home screen", lambda: not has_overlay("Island"))
-    while not home.events.empty():
-        home.events.get_nowait()
-    tap("Desk Lamp")
-    event = await asyncio.wait_for(home.events.get(), 15)
-    expect("Home Assistant is told instead", event.is_event and event.service == "esphome.room_assistant_hub"
-           and event.data == {"action": "turn_off", "entity_id": "switch.lamp"})
-    picture("without-computer")
-    await home.client.disconnect()
+    with part("Above another app"):
+        adb("shell", "am start -a android.settings.SETTINGS")
+        await wait_for("Another app is open", lambda: not is_in_front())
+        computer.send(media=STATE["media"])
+        await wait_for("The island is above the other app", lambda: has_overlay("Island"))
+        await asyncio.sleep(2)
+        picture("app-island")
+        adb("shell", "am start -a android.media.action.STILL_IMAGE_CAMERA")
+        await asyncio.sleep(8)
+        picture("app-fills-screen")
+        adb("shell", "am start -a android.settings.SETTINGS")
+        await asyncio.sleep(3)
+        expect("The assistant is above the other app", await home.talk("app"))
+        await wait_for("Nothing is left above the other app", lambda: not has_overlay())
 
-    print("== It comes back")
-    old = pid()
-    adb("shell", f"kill -9 {old}")
-    await asyncio.sleep(6)
-    await wait_for("The home screen is back after a crash", lambda: is_in_front() and pid() not in ("", old))
-    await asyncio.sleep(5)
-    hello = await computer.connect()
-    expect("It still has the wallpaper", hello["wallpaper"] == "test1")
-    await asyncio.sleep(5)
-    picture("after-crash")
-    computer.writer.close()
+    with part("Without the computer"):
+        computer.writer.close()
+        adb("shell", "input keyevent HOME")
+        await wait_for("No island is left above the home screen", lambda: not has_overlay("Island"))
+        while not home.events.empty():
+            home.events.get_nowait()
+        tap("Desk Lamp")
+        event = await asyncio.wait_for(home.events.get(), 15)
+        expect("Home Assistant is told instead", event.is_event and event.service == "esphome.room_assistant_hub"
+               and event.data == {"action": "turn_off", "entity_id": "switch.lamp"})
+        picture("without-computer")
+        await home.client.disconnect()
+
+    with part("It comes back"):
+        old = pid()
+        adb("shell", f"kill -9 {old}")
+        await asyncio.sleep(6)
+        await wait_for("The home screen is back after a crash", lambda: is_in_front() and pid() not in ("", old))
+        await asyncio.sleep(5)
+        hello = await computer.connect()
+        expect("It still has the wallpaper", hello["wallpaper"] == "test1")
+        await asyncio.sleep(5)
+        picture("after-crash")
+        computer.writer.close()
     if wrong:
         raise SystemExit("Wrong: " + ", ".join(wrong))
 
