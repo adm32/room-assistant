@@ -107,6 +107,9 @@ microphone. For songs that play on the phone, turn on **Music on this phone** in
 calls this notification access; the app doesn't look at your notifications. Tap the island for the buttons, or pull it down to talk to the assistant. It is also there above other apps, but there
 it can only be looked at, because Android's status bar gets the touches.
 
+**The light of your voice.** While you talk, the light in the drop of glass has the colours that your LED strips show at that
+moment, the first strip on the left and the second one on the right, also while they change or follow a film.
+
 What it shows comes from a computer at home. The computer connects to the phone on TCP port 6055 and sends one JSON object
 per line, see `hub/HubData.kt` and `scripts/home-screen.py`. Home Assistant keeps the lamps, batteries and weather up to
 date, also when the computer is off. Allow the phone's device to perform actions in Home Assistant and make an automation

@@ -86,6 +86,13 @@ class LedStrip(
     private val _state = MutableStateFlow(lastState)
     val state = _state.asStateFlow()
 
+    /** What the strip shows, null if unknown. */
+    @Volatile
+    private var shown: LedState? = null
+
+    /** Unlike [state] this also tells where a flow or the colours to follow are. */
+    val shownState get() = _state.value.let { if (it.on) shown?.takeIf(LedState::on) ?: it else it }
+
     @Volatile
     private var flowClock = FlowClock(timeSource)
 
@@ -118,7 +125,6 @@ class LedStrip(
 
     private suspend fun handleNews() {
         var applied = lastState // Not the current one, a request can already have changed it
-        var shown: LedState? = null // What the strip shows, null if unknown
         var isFollowing = false
         var isHurrying = false
         var flowPause = FLOW_PAUSE

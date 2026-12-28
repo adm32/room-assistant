@@ -121,10 +121,12 @@ class LedStripTest {
             assertEquals(true, link.sent.all { it.size == 1 })
             assertEquals(true, link.isHurrying)
             assertEquals(red, strip.state.value)
+            assertEquals(red.copy(red = 0f, green = 0f, blue = 0.99f), strip.shownState)
 
             link.sent.clear()
             advanceTimeBy(FOLLOW_TIMEOUT + 1.seconds)
             assertEquals(listOf(listOf(red.commands()[1])), link.sent)
+            assertEquals(red, strip.shownState)
             assertEquals(false, link.isHurrying)
         }
     }
@@ -158,6 +160,7 @@ class LedStripTest {
             strip.follow(color(0.5f))
             advanceTimeBy(1.seconds)
             assertEquals(emptyList(), link.sent)
+            assertEquals(red.copy(on = false), strip.shownState)
         }
     }
 

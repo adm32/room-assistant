@@ -36,7 +36,7 @@ class AssistantOverlay(context: Context, private val hub: Hub, private val setti
         var now by remember { mutableStateOf(AssistantView()) }
         LaunchedEffect(view) { now = view }
         val hasIsland by hub.showsIsland.collectAsStateWithLifecycle()
-        AssistantDrop(now, { hub.level }, camera = camera, rest = if (hasIsland) ISLAND_AT_REST else null)
+        AssistantDrop(now, { hub.level }, camera = camera, rest = if (hasIsland) ISLAND_AT_REST else null, colors = { hub.glow })
     }
 
     /** Has to run on the main thread. */

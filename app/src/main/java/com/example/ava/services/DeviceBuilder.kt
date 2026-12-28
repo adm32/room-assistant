@@ -204,8 +204,9 @@ class DeviceBuilder @Inject constructor(
                 ) { state -> ledSettingsStore.update { it.withState(settings.address, state) } }
             }
         }
+        hub.strips = strips.map { it.second }
         if (strips.isEmpty()) return emptyList()
-        val screenColors = ScreenColors(coroutineContext, screenPort, strips.map { it.second })
+        val screenColors = ScreenColors(coroutineContext, screenPort, hub.strips)
         return strips.flatMap { (settings, strip) ->
             val number = settings.number
             val name = if (number == 1) "LED Strip" else "LED Strip $number"

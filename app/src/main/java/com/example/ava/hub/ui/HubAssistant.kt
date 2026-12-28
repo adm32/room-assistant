@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -49,6 +50,10 @@ import com.example.ava.hub.AssistantView
 import kotlin.math.exp
 import kotlin.math.sin
 
+// the light without LED strips
+private val LEFT = Color(0xFF3D8BFF)
+private val RIGHT = Color(0xFFFF6A3D)
+
 private val AssistantPhase.isAnswer get() = this == SPEAKING || this == PROBLEM
 
 /**
@@ -57,12 +62,14 @@ private val AssistantPhase.isAnswer get() = this == SPEAKING || this == PROBLEM
  *
  * [level] is how loud the voice is right now, from 0 to 1, and [camera] where the camera is. The
  * glass bends the [content]. Without any, for example over other apps, it is only see-through. If
- * there is an island around the camera, [rest] is its size and the drop begins and ends as it.
+ * there is an island around the camera, [rest] is its size and the drop begins and ends as it. The
+ * light has the [colors] of this moment from left to right, or stays as it is if there are none.
  */
 @Composable
 fun AssistantDrop(
     view: AssistantView, level: () -> Float, modifier: Modifier = Modifier,
-    camera: DpOffset? = null, rest: DpSize? = null, content: (@Composable () -> Unit)? = null
+    camera: DpOffset? = null, rest: DpSize? = null, colors: () -> List<Color> = { emptyList() },
+    content: (@Composable () -> Unit)? = null
 ) = BoxWithConstraints(modifier.fillMaxSize()) {
     val phase = view.phase
     // the words stay while it closes
@@ -119,6 +126,8 @@ fun AssistantDrop(
 
     var time by remember { mutableFloatStateOf(0f) }
     var loud by remember { mutableFloatStateOf(0f) }
+    var left by remember { mutableStateOf(LEFT) }
+    var right by remember { mutableStateOf(RIGHT) }
     val isVisible = phase != HIDDEN || shown > 0f
     LaunchedEffect(isVisible) {
         var before = 0L
@@ -129,6 +138,10 @@ fun AssistantDrop(
             val target = level().coerceIn(0f, 1f)
             // up quickly, down slowly, like a needle
             loud += (target - loud) * (1 - exp(-passed * if (target > loud) 20f else 7f))
+            val now = colors()
+            val change = if (passed == 0f) 1f else 1 - exp(-passed * 7f)
+            left = lerp(left, now.firstOrNull() ?: left, change)
+            right = lerp(right, now.lastOrNull() ?: right, change)
         }
     }
 
@@ -160,6 +173,8 @@ fun AssistantDrop(
         set("dotsAt", -(w - 32f) * toSide, h * 0.10f * (1 - toSide))
         set("spread", spread)
         set("problem", problem)
+        set("left", left.red, left.green, left.blue)
+        set("right", right.red, right.green, right.blue)
     }
 
     if (content != null) Box(
@@ -179,7 +194,7 @@ fun AssistantDrop(
         val light = Size(h.width * 1.7f, (4 + 30 * loud).dp.toPx())
         drawOval(
             Brush.horizontalGradient(
-                listOf(Color(0xFF4DA3FF), Color(0xFFD9C8FF), Color.White, Color(0xFFFFC7D9), Color(0xFFFF8A4D)),
+                listOf(left, lerp(left, right, 0.5f), right),
                 x.toPx() - light.width / 2, x.toPx() + light.width / 2
             ), Offset(x.toPx() - light.width / 2, at.y + h.height * 1.1f - light.height / 2), light, alpha = wave
         )

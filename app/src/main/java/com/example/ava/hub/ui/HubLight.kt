@@ -46,6 +46,8 @@ uniform float dots;     // the circling dots of thinking, where they are and how
 uniform float2 dotsAt;
 uniform float spread;
 uniform float problem;
+uniform float3 left;     // the colours of the light on both sides
+uniform float3 right;
 """
 
 private const val DROP_OF_GLASS = """
@@ -58,8 +60,10 @@ float shape(float2 q) {
     return mix(plate, length(q) * (1.0 - 1.0 / k), oval);
 }
 
-// Light between three waves. Red, green and blue are bent a little differently, as in a prism, so
-// the inside is white and the edges have the colours of the rainbow.
+float3 tint(float x) { return mix(left, right, smoothstep(-0.75, 0.75, x)); }
+
+// Light between three waves, white only where it is brightest. Red, green and blue are bent a little
+// differently, as in a prism, so the edges play with their neighbouring colours.
 float3 voice(float2 q) {
     float x = q.x / (reach.x * 0.985);
     if (abs(x) >= 1.0) return float3(0);
@@ -78,7 +82,11 @@ float3 voice(float2 q) {
     float3 light = one * 0.58 + two * 0.50 + shine * 0.24;
     light += exp(-abs(y - (a + b) * 0.5) / (2.6 + 5.0 * loud)) * 0.30;
     light *= smoothstep(0.0, 0.42, hill) * mix(hill * hill, 0.80 + 0.20 * hill, clamp(loud * 3.0, 0.0, 1.0));
-    return mix(light, float3(light.g * 1.1, light.g * 0.28, light.g * 0.20), problem);
+    float3 base = tint(x + 0.22 * sin(time * 0.8 + q.y * 0.05));
+    float most = max(light.r, max(light.g, light.b));
+    float3 own = base * mix(float3(most), light, 0.45) * 1.30;
+    own += (1.0 - base) * pow(clamp(most * 0.70, 0.0, 1.0), 3.0) * 0.52;
+    return mix(own, float3(light.g * 1.1, light.g * 0.28, light.g * 0.20), problem);
 }
 
 // How far away the circling dots are. Close to each other they flow together.
@@ -110,7 +118,8 @@ half4 main(float2 at) {
     float4 result = float4(below.rgb * (1.0 - dark), below.a * (1.0 - dark) + dark);
     float down = clamp(q.y / reach.y, 0.0, 1.6);
     float spill = wave * (0.10 + 0.30 * loud) * down * down * exp(-max(d, 0.0) / 17.0) * exp(-q.x * q.x / (reach.x * reach.x * 0.5));
-    result.rgb += float3(0.96, 0.92, 1.0) * spill * 0.42;
+    float3 near = mix(tint(q.x / reach.x), float3(1.0, 0.28, 0.2), problem);
+    result.rgb += mix(float3(0.95), near, 0.7) * spill * 0.48;
     if (inside <= 0.0) return half4(min(result, float4(1)));
 
     float depth = max(-d, 0.0);
@@ -128,14 +137,14 @@ half4 main(float2 at) {
         float4 g = under(at + bend);
         float3 seen = float3(under(at + bend * 0.93).r, g.g, under(at + bend * 1.07).b);
         cover = mix(max(g.a, 0.16), 1.0, night);
-        color = seen * (0.86 - 0.16 * oval) + float3(0.92, 0.90, 1.0) * (0.035 + 0.10 * wave * (0.4 + loud) * exp(-abs(q.y - waveAt) / 24.0));
+        color = seen * (0.86 - 0.16 * oval) + mix(float3(0.92), near, 0.6 * wave) * (0.035 + 0.12 * wave * (0.4 + loud) * exp(-abs(q.y - waveAt) / 24.0));
         color *= 1.0 - night;
     }
     // the edge catches light, most of all below
     float rim = exp(-pow((depth - 0.75) / 0.75, 2.0));
     float low = smoothstep(-0.25, 1.0, n.y);
-    color += float3(0.95, 0.92, 1.0) * (rim * (0.09 + 0.74 * low) + exp(-depth / 4.5) * low * 0.16);
-    color += float3(0.55, 0.60, 1.0) * rim * (1.0 - abs(n.y)) * 0.16;
+    color += mix(float3(0.95), near, 0.45) * (rim * (0.09 + 0.74 * low) + exp(-depth / 4.5) * low * 0.16);
+    color += near * rim * (1.0 - abs(n.y)) * 0.16;
 
     if (wave > 0.0) {
         float3 light = voice(q) * wave;
@@ -143,7 +152,8 @@ half4 main(float2 at) {
     }
     if (dots > 0.0) {
         float far = circle(q);
-        color += dots * (clamp(0.5 - far * dp * 0.7, 0.0, 1.0) + 0.22 * exp(-max(far, 0.0) / 2.6));
+        float3 own = tint((q.x - dotsAt.x) / 13.0);
+        color += dots * (mix(own, float3(1), 0.35) * clamp(0.5 - far * dp * 0.7, 0.0, 1.0) + own * 0.34 * exp(-max(far, 0.0) / 3.0));
     }
     color = min(color, float3(1));
     cover = max(cover, max(color.r, max(color.g, color.b)) * 0.8);

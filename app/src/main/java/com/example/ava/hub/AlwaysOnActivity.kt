@@ -257,7 +257,7 @@ class AlwaysOnActivity : ComponentActivity() {
 
         val insets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).asPaddingValues()
         val camera = rememberCamera()
-        AssistantDrop(view, { hub.level }, camera = camera, rest = if (hasIsland) ISLAND_AT_REST else null) {
+        AssistantDrop(view, { hub.level }, camera = camera, rest = if (hasIsland) ISLAND_AT_REST else null, colors = { hub.glow }) {
             val cover = rememberCover(hub, state.media)
             AlwaysOnScreen(
                 state = state.withPhone(battery, this),

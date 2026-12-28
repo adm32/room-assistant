@@ -22,6 +22,8 @@ data class HubState(
     val links: List<HubPage> = emptyList(),
     /** What Home Assistant calls the weather, for example weather.home. */
     val weather: String = "",
+    /** The values that make each LED strip white, as 0xRRGGBB. */
+    val whites: List<Int> = emptyList(),
     /** A film or a game fills the computer's screen, so nothing else should shine. */
     val isBusy: Boolean = false
 )

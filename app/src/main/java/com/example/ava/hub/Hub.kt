@@ -1,9 +1,11 @@
 package com.example.ava.hub
 
 import android.content.Context
+import androidx.compose.ui.graphics.Color
 import com.example.ava.esphome.voiceassistant.VoiceAssistant
 import com.example.ava.hub.ui.HubActions
 import com.example.ava.hub.ui.HubLook
+import com.example.ava.leds.LedStrip
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +101,13 @@ class Hub @Inject constructor(
 
     /** How loud somebody speaks to the assistant, from 0 to 1. */
     val level get() = voiceAssistant.value?.level ?: 0f
+
+    /** The LED strips of this phone. */
+    @Volatile
+    var strips: List<LedStrip> = emptyList()
+
+    /** The light of the assistant has the colours of the LED strips. */
+    val glow get() = strips.glow(state.value.whites).map { Color(0xFF000000L or it.toLong()) }
 
     /** Called when the home screen is opened. Nothing listens on the network before that. */
     fun start() {
