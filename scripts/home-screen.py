@@ -18,6 +18,7 @@ runs = importlib.import_module("voice-runs")
 APP = "io.github.adm32.roomassistant"
 LAMP = "light.strip"
 SLOW = 4  # seconds until the emulator, which has no graphics chip, has drawn something new
+wrong: list[str] = []
 
 
 def adb(*command: str) -> str:
@@ -51,9 +52,8 @@ def tap(text: str) -> None:
 def expect(what: str, isTrue: bool) -> None:
     print(f"{time.strftime('%X')} {'OK' if isTrue else 'WRONG'}: {what}", flush=True)
     if not isTrue:
-        picture("wrong")
-        print(adb("shell", f"logcat -d --pid=$(pidof {APP}) | tail -60"))
-        raise SystemExit(1)
+        wrong.append(what)
+        picture(f"wrong-{len(wrong)}")
 
 
 def wallpaper(width: int, height: int) -> dict:
@@ -160,6 +160,10 @@ def is_in_front() -> bool:
     return "hub" in resumed().lower() and "AlwaysOn" not in resumed()
 
 
+def pid() -> str:
+    return adb("shell", f"pidof {APP} || true").strip()
+
+
 def is_awake() -> bool:
     return "mWakefulness=Awake" in adb("shell", "dumpsys power")
 
@@ -187,9 +191,8 @@ async def main() -> None:
     computer.send(**STATE, wallpaper=wallpaper(hello["width"], hello["height"]))
     home = HomeAssistant()
     await home.connect()
-    await asyncio.sleep(4)
-    expect("It asks Home Assistant for what it shows",
-           {(LAMP, ""), (LAMP, "rgb_color"), ("switch.lamp", ""), ("weather.home", "temperature")} <= home.wanted)
+    asked = {(LAMP, ""), (LAMP, "rgb_color"), ("switch.lamp", ""), ("weather.home", "temperature")}
+    await wait_for("It asks Home Assistant for what it shows", lambda: asked <= home.wanted)
     home.say(LAMP, "on")
     home.say(LAMP, "(255, 120, 0)", "rgb_color")
     home.say("weather.home", "3.4", "temperature")
@@ -265,8 +268,7 @@ async def main() -> None:
 
     print("== Above another app")
     adb("shell", "am start -a android.settings.SETTINGS")
-    await asyncio.sleep(4)
-    expect("Another app is open", not is_in_front())
+    await wait_for("Another app is open", lambda: not is_in_front())
     computer.send(media=STATE["media"])
     await wait_for("The island is above the other app", lambda: has_overlay("Island"))
     await asyncio.sleep(2)
@@ -277,7 +279,7 @@ async def main() -> None:
     adb("shell", "am start -a android.settings.SETTINGS")
     await asyncio.sleep(3)
     expect("The assistant is above the other app", await home.talk("app"))
-    expect("Nothing is left above the other app", not has_overlay())
+    await wait_for("Nothing is left above the other app", lambda: not has_overlay())
 
     print("== Without the computer")
     computer.writer.close()
@@ -293,15 +295,18 @@ async def main() -> None:
     await home.client.disconnect()
 
     print("== It comes back")
-    old = adb("shell", "pidof", APP).strip()
+    old = pid()
     adb("shell", f"kill -9 {old}")
-    await asyncio.sleep(12)
-    expect("The home screen is back after a crash", is_in_front() and adb("shell", "pidof", APP).strip() != old)
+    await asyncio.sleep(6)
+    await wait_for("The home screen is back after a crash", lambda: is_in_front() and pid() not in ("", old))
+    await asyncio.sleep(5)
     hello = await computer.connect()
     expect("It still has the wallpaper", hello["wallpaper"] == "test1")
     await asyncio.sleep(5)
     picture("after-crash")
     computer.writer.close()
+    if wrong:
+        raise SystemExit("Wrong: " + ", ".join(wrong))
 
 
 sys.stdout.reconfigure(line_buffering=True)
