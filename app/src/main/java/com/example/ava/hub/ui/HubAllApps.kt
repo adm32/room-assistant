@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -42,6 +43,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -89,8 +92,12 @@ internal fun AllApps(
     val close by rememberUpdatedState(onClose)
     val isSeen by remember { derivedStateOf { pull.at > 0f } }
     val keyboard = LocalSoftwareKeyboardController.current
-    // else the keyboard is there again when somebody comes back to the home screen
+    // else the keyboard is there again when somebody comes back to the home screen: Android looks for the first thing
+    // that can have the focus, and that is what somebody typed into before
+    var mayType by remember { mutableStateOf(true) }
+    val isThere by rememberUpdatedState(isOpen)
     fun stopTyping() {
+        mayType = false
         focus.clearFocus()
         keyboard?.hide()
     }
@@ -145,6 +152,11 @@ internal fun AllApps(
                 compositingStrategy = if (pull.at < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
             }
             .nestedScroll(followsFinger)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) mayType = true
+                }
+            }
             .pointerInput(Unit) { detectTapGestures { close() } }
             .padding(top = insets.calculateTopPadding() + 12.dp)
             .padding(horizontal = 14.dp)
@@ -159,7 +171,8 @@ internal fun AllApps(
             Box(Modifier.weight(1f)) {
                 if (words.isEmpty()) Words("Search", 17f, color = secondary)
                 BasicTextField(
-                    words, { words = it }, Modifier.fillMaxWidth().semantics { contentDescription = "Search" }, singleLine = true,
+                    words, { words = it }, Modifier.fillMaxWidth().focusProperties { canFocus = mayType && isThere }.semantics { contentDescription = "Search" },
+                    singleLine = true,
                     textStyle = TextStyle(Color.White, 17.sp, FontWeight.Bold, fontFamily = LocalHubFonts.current.text),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     // the first one that was found

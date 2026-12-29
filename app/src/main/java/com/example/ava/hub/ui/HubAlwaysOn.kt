@@ -44,7 +44,9 @@ internal class HubPlaces(val maxWidth: Dp, maxHeight: Dp, insets: PaddingValues,
     val left = (maxWidth - areaWidth) / 2
     val gap = point * 12
     val top = maxOf(insets.calculateTopPadding(), if (hasIsland) 41.dp else 0.dp) + point * 6
-    private val bottom = maxHeight - maxOf(insets.calculateBottomPadding() + point * 4, point * 14)
+    /** What is left free below the dock. On a locked phone it says there how to get in. */
+    val below = maxOf(insets.calculateBottomPadding() + point * 4, point * 20)
+    private val bottom = maxHeight - below
     val dockHeight = point * 84
     val cellHeight = point * 82
     val headerHeight = point * 108

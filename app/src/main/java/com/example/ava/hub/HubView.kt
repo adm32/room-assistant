@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
@@ -52,6 +53,10 @@ internal fun Activity.HubView(
     val shown = rememberApps(news, installed, settings?.apps)
     SideEffect { hub.onHome = shown.onHome.map { it.key } }
     val camera = rememberCamera()
+    val around = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).asPaddingValues()
+    if (!startsDark) SideEffect {
+        hub.memory.insets = PaddingValues(top = around.calculateTopPadding(), bottom = around.calculateBottomPadding())
+    }
     AssistantDrop(view, { hub.level }, camera = camera, rest = if (hasIsland) ISLAND_AT_REST else null, colors = { hub.glow }) {
         HubScreen(
             state = state,
@@ -63,10 +68,10 @@ internal fun Activity.HubView(
             options = options,
             host = host,
             look = look,
-            insets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).asPaddingValues(),
+            insets = if (startsDark) hub.memory.insets ?: around else around,
             shift = placeAt(now.hour * 60 + now.minute),
             memory = hub.memory,
-            turnsPages = settings?.turnsPages ?: true,
+            turnsPages = settings?.turnsPages ?: false,
             hasIsland = hasIsland,
             sheet = hub.sheet,
             arrival = arrival,

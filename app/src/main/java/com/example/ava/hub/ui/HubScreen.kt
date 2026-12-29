@@ -117,9 +117,12 @@ interface HubHost : HubActions {
     fun notifications() {}
 }
 
-/** The page of the widgets, which stays the same when the home screen becomes the always-on display. */
+/** What stays the same when the home screen becomes the always-on display: the page of the widgets, and where everything is. */
 class HubMemory {
     internal var page = -1
+
+    /** Around the home screen. The lock screen has other bars, and everything would jump. */
+    var insets: PaddingValues? = null
 }
 
 /** While the phone is locked: an upward swipe asks Android to open it. */
@@ -195,7 +198,12 @@ fun HubScreen(
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { memory.page = it } }
     LaunchedEffect(look.isLit) { if (memory.page >= 0 && memory.page != pager.currentPage) pager.scrollToPage(memory.page) }
     // the lines get a new page each minute, together with the time
-    LaunchedEffect(time) { if (!look.isLit && turnsPages && widgets.size > 1) pager.scrollToPage(pager.currentPage + 1) }
+    val drawn = remember { arrayOf(time.time) }
+    LaunchedEffect(time.time) {
+        if (drawn[0] == time.time) return@LaunchedEffect
+        drawn[0] = time.time
+        if (!look.isLit && turnsPages && widgets.size > 1) pager.scrollToPage(pager.currentPage + 1)
+    }
     LaunchedEffect(look.isLit && turnsPages && widgets.size > 1) {
         while (look.isLit && turnsPages && widgets.size > 1) {
             delay(PAGE_STAYS)
@@ -289,7 +297,7 @@ fun HubScreen(
             }
         }
         if (dark.isSeen) DarkClock(time, shift, Modifier.graphicsLayer { alpha = dark.value })
-        if (lock != null) LockHint(insets) { lit.value * (1 - smooth(0f, 0.3f, exit.at)) }
+        if (lock != null) LockHint(places.below) { lit.value * (1 - smooth(0f, 0.3f, exit.at)) }
     }
 }
 
@@ -565,11 +573,11 @@ internal fun DarkClock(time: HubTime, shift: Offset, modifier: Modifier = Modifi
 
 /** How to get in, below everything else. */
 @Composable
-private fun LockHint(insets: PaddingValues, strength: () -> Float) = Box(
+private fun LockHint(room: Dp, strength: () -> Float) = Box(
     Modifier.fillMaxSize().graphicsLayer { alpha = strength(); transformOrigin = TransformOrigin.Center }, Alignment.BottomCenter
 ) {
     Words(
-        "Swipe up to unlock", 13f, Modifier.padding(bottom = (insets.calculateBottomPadding() / 2 - 8.dp).coerceAtLeast(3.dp)),
+        "Swipe up to unlock", 13f, Modifier.padding(bottom = ((room - 17.dp) / 2).coerceAtLeast(2.dp)),
         Color.White.copy(alpha = 0.8f), style = labelShadow
     )
 }
