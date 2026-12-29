@@ -1,6 +1,7 @@
 package com.example.ava
 
 import com.example.ava.diagnostics.describe
+import com.example.ava.diagnostics.isUpdate
 import com.example.ava.diagnostics.librariesIn
 import com.example.ava.esphome.entities.TextSensorEntity
 import com.example.esphomeproto.api.TextSensorStateResponse
@@ -26,6 +27,13 @@ class LastProblemTest {
     fun should_name_the_libraries_that_crashed() {
         val report = "\u0012/apex/lib64/bionic/libc.so\u0002abort\u0000base.apk!libtensorflowlite_jni.so\u0001libc.so"
         assertEquals("libc.so, libtensorflowlite_jni.so", librariesIn(report))
+    }
+
+    @Test
+    fun should_not_call_an_update_a_problem() {
+        assertTrue(isUpdate("[FORCE STOP] stop io.github.adm32.roomassistant due to pkg removed"))
+        assertTrue(isUpdate("stop io.github.adm32.roomassistant due to installPackageLI"))
+        assertFalse(isUpdate("[FORCE STOP] stop io.github.adm32.roomassistant due to from process:com.miui.securitycenter"))
     }
 
     @Test

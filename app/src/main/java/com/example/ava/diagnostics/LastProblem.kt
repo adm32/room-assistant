@@ -67,7 +67,7 @@ class LastProblem @Inject constructor(@param:ApplicationContext private val cont
             ApplicationExitInfo.REASON_SIGNALED -> "Stopped by signal ${last.status}"
             // Some phones close apps to save power, and say so in the description
             ApplicationExitInfo.REASON_USER_REQUESTED, ApplicationExitInfo.REASON_OTHER ->
-                if ("installPackage" in description) return else "Stopped by the phone, $description"
+                if (isUpdate(description)) return else "Stopped by the phone, $description"
 
             else -> return // A crash is in the file, the rest was wanted
         }
@@ -84,6 +84,9 @@ class LastProblem @Inject constructor(@param:ApplicationContext private val cont
 
     private fun now(time: Long) = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(Date(time))
 }
+
+/** Whether Android stopped the app to put a newer version in its place. Xiaomi has its own words for that. */
+internal fun isUpdate(description: String) = "installPackage" in description || "pkg removed" in description
 
 /** The first libraries in a crash report, which are the ones that were running. */
 internal fun librariesIn(report: String) =
