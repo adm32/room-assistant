@@ -383,6 +383,11 @@ async def main() -> None:
         picture("menu")
         tap("Turn the pages")  # or what this test looks for is on another page
         close("Night clock")
+        for _ in range(4):
+            if look_for("Desk Lamp"):
+                break
+            drag((900, 1200), (700, 1200), (400, 1200), (150, 1200))
+            await asyncio.sleep(SLOW)
 
     tap("Desk Lamp")
     command = await computer.read_command()

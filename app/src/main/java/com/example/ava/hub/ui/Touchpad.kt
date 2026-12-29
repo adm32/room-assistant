@@ -42,7 +42,7 @@ private const val TAP = 260L
 private const val SECOND_TAP_WITHIN = 300L
 private const val HOLDS_AFTER = 180L
 
-/** After scrolling, one of the two fingers is always lifted a little later. It moves the pointer only after this. */
+/** One of two fingers is always lifted a little later. It moves the pointer only after this. */
 private const val STAYS_AFTER = 120L
 private const val PINCH = 13f
 private const val SWIPE = 46f
@@ -94,6 +94,8 @@ internal class Touchpad(private val hands: MouseHands) {
     val isWaiting get() = isRolling || mode == Mode.SECOND_TAP
 
     fun touch(now: List<Finger>, at: Long) {
+        // completely other fingers: what the ones before did has ended, even if nobody said so
+        if (now.isNotEmpty() && fingers.isNotEmpty() && now.none { it.id in fingers }) cancel()
         val before = fingers
         fingers = now.associateBy { it.id }
         if (before.isEmpty() && now.isEmpty()) return
@@ -176,18 +178,20 @@ internal class Touchpad(private val hands: MouseHands) {
             }
 
             Mode.DRAG -> move(dx, dy, ms)
-            Mode.TWO -> two(at)
+            Mode.TWO -> if (both.size < 2) stay(at) else two(at)
             Mode.SCROLL -> if (both.size >= 2) scroll(dx, dy, ms)
             Mode.ZOOM -> hands.zoom(closer * 3f)
             Mode.THREE -> swipe()
-            Mode.AFTER_SCROLL -> if (at - changedAt > STAYS_AFTER && hypot(wayX, wayY) > STILL) {
-                isRolling = false
-                fast = 0f
-                mode = Mode.MOVE
-            }
-
+            Mode.AFTER_SCROLL -> stay(at)
             Mode.NOTHING, Mode.DONE -> Unit
         }
+    }
+
+    private fun stay(at: Long) {
+        if (at - changedAt <= STAYS_AFTER || hypot(wayX, wayY) <= STILL) return
+        isRolling = false
+        fast = 0f
+        mode = Mode.MOVE
     }
 
     private fun spread(two: List<Finger>) = hypot(two[0].x - two[1].x, two[0].y - two[1].y)

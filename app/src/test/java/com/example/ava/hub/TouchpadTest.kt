@@ -105,7 +105,7 @@ class TouchpadTest {
         assertTrue(pad.isDragging)
         for (step in 1..10) touch(100 to 100 + step * 3)
         touch()
-        assertEquals(listOf(0, "down", "up"), clicks)
+        assertEquals(listOf<Any>(0, "down", "up"), clicks)
         assertTrue(y > 20f)
     }
 
@@ -152,6 +152,11 @@ class TouchpadTest {
         for (step in 5..40) touch(160 to 110 + step, id = 1, after = 16)
         assertTrue(y > 10f, "the pointer moved by $y")
         assertEquals(turned, wheel)
+        touch()
+        touch(100 to 100, 160 to 100, after = 900, id = 30)
+        touch(160 to 100, after = 90, id = 31)
+        for (step in 1..30) touch(160 + step to 100, after = 16, id = 31)
+        assertTrue(x > 10f, "without a scroll before it moved by $x")
     }
 
     @Test
@@ -210,7 +215,7 @@ class TouchpadTest {
         touch(100 to 100, after = 100)
         rest(200)
         pad.cancel()
-        assertEquals(listOf(0, "down", "up"), clicks)
+        assertEquals(listOf<Any>(0, "down", "up"), clicks)
         touch(100 to 100, after = 20)
         for (step in 1..10) touch(100 to 100 + step * 3)
         touch()
