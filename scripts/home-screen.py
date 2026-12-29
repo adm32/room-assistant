@@ -483,7 +483,11 @@ async def main() -> None:
             adb("shell", "input tap 540 1200")
             find("Swipe up to unlock")
             picture("locked")
-            tap("Desk Lamp")
+            x, y = find("Desk Lamp")
+            # looking for things can take longer than a locked phone stays lit, so this is a touch where nothing is
+            adb("shell", "input tap 1012 1940")
+            await asyncio.sleep(SLOW)
+            adb("shell", f"input tap {x} {y}")
             command = await computer.read_command()
             expect("Lamps work on a locked phone", command["id"] == "switch.lamp")
             expect("It is still locked", "AlwaysOn" in resumed())

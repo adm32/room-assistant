@@ -41,7 +41,14 @@ tap() { # Taps the first element with an attribute that matches, like 'text="Set
     fi
     sleep 1
   done
-  echo "Not on screen: $1" && return 1
+  echo "Not on screen: $1, but: $(adb shell cat /sdcard/ui.xml | grep -oE ' text="[^"]+"' | cut -d'"' -f2 | head -12 | paste -sd'|')"
+  return 1
+}
+
+tap_away() { # Like tap, for something that is gone afterwards. A busy emulator can miss the tap
+  tap "$1"
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+  if adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -qE " ($1)"; then tap "$1" || true; fi
 }
 
 check() { # Waits until the app answers like Home Assistant expects, and is allowed to keep running
@@ -93,7 +100,7 @@ case $SCENARIO in
   kill) # Do what it asks for: two system settings are still missing
     sleep 3
     adb exec-out screencap -p > "$OUT/setup-1.png"
-    tap 'text="Open"' && tap 'text="Allow"'
+    tap 'text="Open"' && tap_away 'text="Allow"'
     adb exec-out screencap -p > "$OUT/setup-2.png"
     tap 'text="Open"'
     adb exec-out screencap -p > "$OUT/setup-3.png"
@@ -104,10 +111,7 @@ case $SCENARIO in
     grep -q allow "$OUT/updates-allowed.txt"
     ;;
   *)
-    tap 'text="Not now"'
-    # a busy emulator can miss the tap
-    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
-    if adb shell cat /sdcard/ui.xml | grep -q 'text="Not now"'; then tap 'text="Not now"'; fi
+    tap_away 'text="Not now"'
     ;;
 esac
 tap 'text="Settings"|content-desc="Settings"'
