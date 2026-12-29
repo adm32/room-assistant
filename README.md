@@ -8,6 +8,7 @@ Turns an old Android phone into an always-on voice assistant for one room, conne
   as a light with on/off, colour and brightness. No separate Bluetooth bridge is needed.
 - **A home screen** for a phone that is always on: lamps, batteries, the weather, your apps, and a drop of glass that
   moves with your voice while you talk to the assistant.
+- **PC Remote:** the phone as a trackpad and keyboard for a computer in the same network.
 - **Restarting by itself** after a reboot, or if Android stops the app.
 
 After a command like turning on a lamp, the phone stays quiet. It still speaks answers, questions and
@@ -112,10 +113,24 @@ it can only be looked at, because Android's status bar gets the touches.
 **The light of your voice.** While you talk, the light in the drop of glass has the colours that your LED strips show at that
 moment, the first strip on the left and the second one on the right, also while they change or follow a film.
 
+**The lock screen** is the same home screen with a small lock, at the place of the thin lines. Swipe up to unlock.
+
 What it shows comes from a computer at home. The computer connects to the phone on TCP port 6055 and sends one JSON object
 per line, see `hub/HubData.kt` and `scripts/home-screen.py`. Home Assistant keeps the lamps, batteries and weather up to
 date, also when the computer is off. Allow the phone's device to perform actions in Home Assistant and make an automation
 for the event `esphome.room_assistant_hub` to switch lamps from the phone without the computer.
+
+## PC Remote
+
+A second icon, **PC Remote**, is in the list of apps. Slide to move the pointer, tap to click, tap with two fingers to
+right-click. Two fingers scroll, and a flick goes on by itself like on a phone; pinch to zoom. Tap, then hold and move to
+drag. Three fingers up show all windows, down the desktop. Below are the volume, the keyboard, and closing a game.
+
+It uses the connection that the computer already has to the phone for the home screen, so there is no address to type and
+nothing else to install on the phone. The first time, the computer asks whether this phone may be its mouse and both show the
+same number. After that, everything the phone sends is encrypted with a key that only the two know, and
+nothing can be repeated by somebody else in the network. The phone's part is in `hub/PcMouse.kt` and `hub/MouseSecret.kt`.
+What fingers mean is in `hub/ui/Touchpad.kt`.
 
 ## Your own wake words
 
@@ -134,7 +149,7 @@ To update a wake word on all phones, replace its model in `app/src/main/assets/w
 the `version` and change the `sha256` in its `.json` file on the main branch.
 
 The original documentation is in [docs/AVA.md](docs/AVA.md). Our additions are mostly in `leds/`,
-`updates/`, `esphome/entities/` and `services/RestartHelper.kt`, all under
+`updates/`, `hub/`, `esphome/entities/` and `services/RestartHelper.kt`, all under
 `app/src/main/java/com/example/ava/`.
 
 ## License
